@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booking admin — MMTAX</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Same look as the MMTAX CRM: its colour tokens, Inter 13px, rounded cards, left menu with section titles, Night mode. */
+  :root { --bg:#f6f7f6; --surface:#fff; --sunk:#eff1ef; --line:#e1e5e2; --fg:#1a2420; --muted:#5d6862; --accent:#0b7d3f; --accent-fg:#fff; --accent-soft:#e4f3ea;
+    --bad:#b42318; --bad-bg:#fdecea; --warn:#8a5d00; --warn-bg:#fdf3d8; --good:#1c7c46; --good-bg:#e3f4ea; --c1:#2f6fb3; --c1-bg:#e6eef8;
+    --shadow:0 1px 2px rgba(20,40,30,.05); --sans:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; color-scheme:light; }
+  :root[data-theme="dark"] { --bg:#111613; --surface:#192019; --sunk:#141a16; --line:#2a332d; --fg:#e3e9e5; --muted:#9aa69f; --accent:#4cc38a; --accent-fg:#0b1a12; --accent-soft:#17301f;
+    --bad:#f08a80; --bad-bg:#3a1d1b; --warn:#e7c060; --warn-bg:#352c15; --good:#6fd39a; --good-bg:#16301f; --c1:#82b2e6; --c1-bg:#1c2a3b; --shadow:none; color-scheme:dark; }
+  :root[data-theme="dark"] .brand img { background:#fff; border-radius:8px; padding:3px; }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { margin:0; }
+  body { background:var(--bg); color:var(--fg); font-family:var(--sans); font-size:13px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  h1, h2, h3 { margin:0; font-weight:600; text-wrap:balance; }
+  h1 { font-size:19.5px; } h2 { font-size:15px; margin-bottom:12px; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:18px 0 8px; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .muted { color:var(--muted); } .small { font-size:11.5px; }
+  .err { color:var(--bad); } .ok { color:var(--good); }
+
+  /* frame: menu on the left, like the CRM */
+  .shell { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100vh; }
+  .side { background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; padding:16px 12px; position:sticky; top:0; height:100vh; overflow-y:auto; }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--fg); padding:0 6px; } .brand:hover { text-decoration:none; }
+  .brand img { flex:none; height:46px; width:auto; }
+  .brandtext { display:flex; flex-direction:column; line-height:1.2; } .brandtext strong { font-size:15px; letter-spacing:.02em; } .brandtext span { font-size:10.5px; color:var(--muted); }
+  .sidenav { display:flex; flex-direction:column; gap:14px; flex:1; }
+  .navgroup { display:flex; flex-direction:column; gap:2px; }
+  .navtitle { font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); padding:0 8px 4px; }
+  .navgroup button, .navgroup a { padding:6px 8px; border-radius:8px; color:var(--fg); font-weight:500; display:flex; align-items:center; gap:9px; border:0; background:none; cursor:pointer; text-align:left; width:100%; }
+  .navgroup button:hover, .navgroup a:hover { background:var(--sunk); text-decoration:none; }
+  .navgroup button.on { background:var(--accent-soft); color:var(--accent); }
+  .navicon { flex:none; color:var(--muted); } .navgroup button.on .navicon, .navgroup button:hover .navicon { color:inherit; }
+  .count { margin-left:auto; font-size:11px; background:var(--warn-bg); color:var(--warn); border-radius:9px; padding:0 6px; }
+  .themebtn { border:1px solid var(--line); background:var(--surface); border-radius:9px; padding:5px 10px; cursor:pointer; display:inline-flex; gap:6px; align-items:center; font-weight:500; margin:0 6px; }
+  .me { display:flex; gap:8px; align-items:center; border-top:1px solid var(--line); padding:12px 6px 0; }
+  .me .who-i { font-size:11px; display:inline-grid; place-items:center; min-width:28px; height:26px; padding:0 4px; border-radius:13px; background:var(--sunk); border:1px solid var(--line); }
+  .mename { display:flex; flex-direction:column; flex:1; font-weight:500; font-size:12px; line-height:1.25; }
+  .linkbtn { border:0; background:none; color:var(--accent); cursor:pointer; padding:0; }
+  main { padding:20px 16px 60px; width:100%; max-width:1920px; display:flex; flex-direction:column; gap:16px; }
+  .pagehead { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  .pagehead p { margin:2px 0 0; color:var(--muted); }
+
+  /* surfaces */
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:16px; }
+  table { width:100%; border-collapse:collapse; }
+  th { font-size:12px; color:var(--fg); font-weight:600; text-align:left; padding:10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:11px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tr:last-child td { border-bottom:0; } tbody tr:hover, tr:hover td { background:var(--sunk); }
+  td.row { display:table-cell; } td.row > * { margin:2px 6px 2px 0; }
+
+  /* controls (CRM buttons: white with a thin border; the main action green) */
+  .btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--accent); background:var(--accent); color:var(--accent-fg); border-radius:9px; padding:7px 12px; font-weight:500; cursor:pointer; white-space:nowrap; }
+  .btn:hover { filter:brightness(.95); text-decoration:none; }
+  .btn.sec { background:var(--surface); color:var(--fg); border-color:var(--line); } .btn.sec:hover { border-color:var(--accent); filter:none; }
+  .btn.danger { background:var(--surface); color:var(--bad); border-color:var(--line); } .btn.danger:hover { border-color:var(--bad); filter:none; }
+  .btn.sm { padding:4px 9px; font-size:12px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  input, select, textarea { border:1px solid var(--line); background:var(--surface); border-radius:9px; padding:7px 9px; max-width:100%; }
+  textarea { width:100%; resize:vertical; min-height:64px; }
+  label { display:block; font-size:11.5px; color:var(--muted); margin-bottom:4px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+  .grid input:not([type=checkbox]), .grid select { width:100%; color:var(--fg); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .chk { display:flex; gap:14px; flex-wrap:wrap; } .chk label { color:var(--fg); font-size:13px; display:inline-flex; gap:6px; align-items:center; margin:0; } .chk input { accent-color:var(--accent); }
+  .x { background:none; border:0; color:var(--muted); cursor:pointer; font-size:15px; }
+  .namelink { background:none; border:0; padding:0; font-weight:600; color:var(--accent); cursor:pointer; text-align:left; }
+  .namelink:hover { text-decoration:underline; }
+  .crumb { margin-bottom:10px; }
+  .daygrid td:first-child { width:120px; font-weight:600; }
+  .range { display:inline-flex; gap:4px; align-items:center; margin:0 10px 6px 0; } .range input { width:105px; }
+  .linkbox { background:var(--accent-soft); border-radius:8px; padding:10px 14px; margin-top:12px; word-break:break-all; }
+
+  /* status (CRM pills and alerts) */
+  .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; white-space:nowrap; font-weight:500; }
+  .p-ok { background:var(--good-bg); color:var(--good); } .p-off { background:var(--sunk); color:var(--muted); } .p-warn { background:var(--warn-bg); color:var(--warn); }
+  .p-err { background:var(--bad-bg); color:var(--bad); } .p-blue { background:var(--c1-bg); color:var(--c1); }
+  .banner { border-radius:8px; padding:10px 14px; background:var(--warn-bg); color:var(--warn); }
+  #login { max-width:420px; margin:12vh auto; } #login img { height:46px; } #login input { width:100%; margin:6px 0 12px; }
+  .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:9px; display:none; z-index:9; }
+
+  /* people */
+  .av { width:28px; height:28px; border-radius:50%; object-fit:cover; background:var(--sunk); border:1px solid var(--line); color:var(--fg); display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:600; flex:none; vertical-align:middle; }
+  .av.lg { width:56px; height:56px; font-size:18px; }
+  .who { display:flex; gap:8px; align-items:center; }
+
+  /* today */
+  .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+  .stat { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:14px 16px; }
+  .stat .n { font-size:24px; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.15; }
+  .stat .l { color:var(--muted); font-size:11.5px; margin-top:2px; }
+  .stat.warn .n { color:var(--warn); }
+  .cols2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; }
+  .agenda .it { display:grid; grid-template-columns:76px minmax(0,1fr) auto; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); align-items:center; }
+  .agenda .it:last-child { border-bottom:0; } .agenda .tm { font-weight:600; font-variant-numeric:tabular-nums; }
+  .bar { height:6px; background:var(--sunk); border-radius:3px; margin-top:5px; overflow:hidden; } .bar i { display:block; height:100%; border-radius:3px; }
+
+  /* calendar */
+  .wk { display:grid; grid-template-columns:48px repeat(var(--days),minmax(0,1fr)); border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); }
+  .wk .hd { padding:8px 6px; text-align:center; border-bottom:1px solid var(--line); border-left:1px solid var(--line); font-size:11.5px; color:var(--muted); }
+  .wk .hd b { display:block; font-size:16px; color:var(--fg); font-weight:600; }
+  .wk .hd.today { background:var(--accent-soft); } .wk .hd.today b { color:var(--accent); }
+  .wk .hours div { height:48px; font-size:10.5px; color:var(--muted); text-align:right; padding-right:6px; transform:translateY(-7px); }
+  .wk .col { position:relative; border-left:1px solid var(--line); background:repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); }
+  .ev { position:absolute; left:3px; right:3px; padding:3px 6px; font-size:11.5px; line-height:1.25; color:#fff; overflow:hidden; border-radius:6px; }
+  .ev b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  .ev.short { white-space:nowrap; text-overflow:ellipsis; } .ev.short b { display:inline; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; } .legend span { display:inline-flex; gap:6px; align-items:center; } .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
+
+  @media (max-width:900px) {
+    .shell { grid-template-columns:minmax(0,1fr); }
+    .side { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:12px 16px; gap:10px; }
+    .brand img { height:36px; }
+    .sidenav { flex-direction:row; flex-wrap:wrap; gap:6px 16px; } .navgroup { flex-direction:row; flex-wrap:wrap; align-items:center; gap:2px 4px; }
+    .navgroup button { width:auto; } .navtitle { padding:0 4px 0 0; } .me { border-top:0; padding:0; }
+    .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .cols2 { grid-template-columns:minmax(0,1fr); }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast"></div>
+<script>
+// ===== Settings =====
+const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
+const BOOK_URL = "https://booking.mmtax.ca/";   // where index.html is published
+const LOGO = "https://mmtax-crm.onrender.com/logo.png";   // the CRM's logo
+const ICONS = {
+  today:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  bookings:'<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
+  team:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  events:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  links:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  hours:'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',
+};
+const navIcon = (k) => `<svg class="navicon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+try { if (localStorage.getItem("bk_theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}
+// =====================
+
+const root = document.getElementById("root");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const TZ = "America/Toronto";
+const LOC = { teams:"Teams", phone:"Phone", office:"In person" };
+const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+let token = sessionStorage.getItem("bk_admin") || "";
+let D = null, tab = "today", editing = null;
+
+function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500); }
+const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
+const when = (iso) => fmt(iso, { weekday:"short", month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" });
+
+async function api(a, body) {
+  const r = await fetch(API + "?a=" + a, { method:body ? "POST" : "GET", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ error:"Can't reach the booking service." }));
+  if (r.status === 401 && a !== "login") { token = ""; sessionStorage.removeItem("bk_admin"); showLogin(j.error); throw new Error(j.error); }
+  if (!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+async function act(fn, okMsg) { try { await fn(); if (okMsg) toast(okMsg); await refresh(); } catch (e) { alert(e.message); } }
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Link copied"); } catch { prompt("Copy this link:", text); } }
+
+function showLogin(msg) {
+  root.innerHTML = `<div class="card" id="login"><div class="brand" style="padding:0;margin-bottom:14px"><img src="${LOGO}" alt="MMTAX"><span class="brandtext"><strong>MMTAX</strong><span>Booking admin</span></span></div><form id="lf"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus>
+    <button class="btn">Sign in</button><p class="err">${esc(msg || "")}</p></form></div>`;
+  document.getElementById("lf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { const j = await api("login", { a:"login", password:document.getElementById("pw").value }); token = j.token; sessionStorage.setItem("bk_admin", token); await refresh(); }
+    catch (ex) { showLogin(ex.message); }
+  };
+}
+
+async function refresh() {
+  D = await api("state");
+  if (pendingHost) { const h = D.hosts.find((x) => x.id === pendingHost); editingHost = h ? JSON.parse(JSON.stringify(h)) : null; pendingHost = null; }
+  render();
+}
+
+function render() {
+  if (pendingHost && D) { const h = D.hosts.find((x) => x.id === pendingHost); editingHost = h ? JSON.parse(JSON.stringify(h)) : null; pendingHost = null; }
+  const now = Date.now();
+  const toMark = D.bookings.filter((b) => b.status === "booked" && new Date(b.end_at) < now && !b.attendance).length;
+  const groups = [["Bookings", [["today","Today"],["calendar","Calendar"],["bookings","Bookings", toMark]]],
+    ["Setup", [["team","Team"],["events","Event types"],["links","One-time links"],["hours","Office & holidays"]]]];
+  const titles = { today:["Today", new Intl.DateTimeFormat("en-CA", { timeZone:TZ, weekday:"long", month:"long", day:"numeric" }).format(new Date())], calendar:["Calendar","Everyone's bookings, week by week"],
+    bookings:["Bookings","Upcoming and the past 90 days"], team:["Team","People, hours and days off"], events:["Event types","What clients can book"], links:["One-time links","Private links and mass-email links"], hours:["Office & holidays","Office address and days the office is closed"] };
+  const [title, sub] = titles[tab];
+  const dark = document.documentElement.dataset.theme === "dark";
+  root.innerHTML = `<div class="shell"><aside class="side">
+    <a class="brand" href="#" data-home="1"><img src="${LOGO}" alt="MMTAX" width="60" height="46"><span class="brandtext"><strong>MMTAX</strong><span>Booking admin</span></span></a>
+    <nav class="sidenav">${groups.map(([g, items]) => `<div class="navgroup"><div class="navtitle">${g}</div>${items.map(([k, l, n]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${navIcon(k)}${l}${n ? `<span class="count">${n}</span>` : ""}</button>`).join("")}</div>`).join("")}
+      <div class="navgroup"><div class="navtitle">Links</div><a href="${BOOK_URL}" target="_blank">${navIcon("links").replace(ICONS.links, '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}Booking page ↗</a></div></nav>
+    <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
+    <div class="me"><span class="who-i">MM</span><span class="mename">MMTAX team<span class="muted small">${D.admin_open ? "Test mode" : "Signed in"}</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
+    <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${D.admin_open ? `<div class="banner b-warn"><b>Test mode — no password.</b> Anyone who finds this page can open it. Set BOOKING_ADMIN_PASSWORD in Supabase before going live, and this page will ask for it.</div>` : ""}${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
+    ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView })[tab]()}</main></div>`;
+  root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; render(); });
+  document.getElementById("out").onclick = (e) => { e.preventDefault(); token = ""; sessionStorage.removeItem("bk_admin"); showLogin(); };
+  document.getElementById("theme").onclick = () => { const d = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = d; try { localStorage.setItem("bk_theme", d); } catch {} render(); };
+  root.querySelector("[data-home]").onclick = (e) => { e.preventDefault(); tab = "today"; editing = null; editingHost = null; render(); };
+  ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks })[tab]();
+}
+
+// ---------- Today ----------
+const COLORS = ["#2f6fb3", "#17806d", "#a8660f", "#7a4fb0", "#b03a6b", "#5d6676", "#0b7d3f"];   // the CRM's colour set
+const hostColor = (id) => COLORS[Math.max(0, D.hosts.findIndex((h) => h.id === id)) % COLORS.length];
+const avatar = (h, cls = "") => h && h.photo_url ? `<img class="av ${cls}" src="${esc(h.photo_url)}" alt="">` : `<span class="av ${cls}">${esc(String(h?.name || "?").split(/\s+/).map((x) => x[0]).slice(0, 2).join(""))}</span>`;
+const dayKeyTZ = (d) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ }).format(new Date(d));
+const timeOnly = (d) => fmt(d, { hour:"numeric", minute:"2-digit" });
+function todayView() {
+  const now = Date.now(), today = dayKeyTZ(now), tomorrow = dayKeyTZ(now + 86400000);
+  const live = D.bookings.filter((b) => b.status === "booked");
+  const todays = live.filter((b) => dayKeyTZ(b.start_at) === today).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
+  const tomorrows = live.filter((b) => dayKeyTZ(b.start_at) === tomorrow).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
+  const weekEnd = now + 7 * 86400000;
+  const week = live.filter((b) => new Date(b.start_at) >= now && new Date(b.start_at) < weekEnd);
+  const toMark = live.filter((b) => new Date(b.end_at) < now && !b.attendance);
+  const waiting = D.links.filter((l) => !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < now)).length + D.batches.reduce((s, b) => s + (b.total - b.used - b.revoked), 0);
+  const item = (b) => { const h = D.hosts.find((x) => x.id === b.host_id); return `<div class="it"><span class="tm">${esc(timeOnly(b.start_at))}</span>
+    <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</span></span>
+    <span class="who small">${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
+  const perHost = D.hosts.filter((h) => h.active).map((h) => ({ h, n:week.filter((b) => b.host_id === h.id).length }));
+  const maxN = Math.max(1, ...perHost.map((x) => x.n));
+  return `<div class="stats">
+      <div class="stat"><div class="n">${todays.length}</div><div class="l">Appointments today</div></div>
+      <div class="stat"><div class="n">${week.length}</div><div class="l">In the next 7 days</div></div>
+      <div class="stat ${toMark.length ? "warn" : ""}"><div class="n">${toMark.length}</div><div class="l">Past meetings to mark</div></div>
+      <div class="stat"><div class="n">${waiting}</div><div class="l">One-time links not used yet</div></div></div>
+    <div class="cols2"><div class="card"><h2>Today</h2>${todays.length ? `<div class="agenda">${todays.map(item).join("")}</div>` : `<p class="muted">No appointments today.</p>`}</div>
+      <div class="card"><h2>Tomorrow</h2>${tomorrows.length ? `<div class="agenda">${tomorrows.map(item).join("")}</div>` : `<p class="muted">Nothing booked for tomorrow yet.</p>`}</div></div>
+    <div class="cols2"><div class="card"><h2>Next 7 days by person</h2>${perHost.map(({ h, n }) => `<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span class="who">${avatar(h)}<b>${esc(h.name)}</b></span><b>${n}</b></div><div class="bar"><i style="width:${Math.round(n / maxN * 100)}%;background:${hostColor(h.id)}"></i></div></div>`).join("")}</div>
+      <div class="card"><h2>Needs attention</h2>
+        ${toMark.length ? `<p><b>${toMark.length}</b> past meeting${toMark.length > 1 ? "s" : ""} not marked as attended or no-show. <button class="btn sm" data-go="bookings">Mark them</button></p>` : `<p class="muted">All past meetings are marked. 👍</p>`}
+        ${live.some((b) => b.sync_error && new Date(b.start_at) > now) ? `<p><span class="pill p-warn">Outlook/email issue</span> on some upcoming bookings. <button class="btn sec sm" data-go="bookings">View</button></p>` : ""}
+        <p class="small muted" style="margin-top:16px">Quick actions</p>
+        <div class="row"><button class="btn sec sm" data-go="links">Make a one-time link</button><button class="btn sec sm" data-go="calendar">Open calendar</button><button class="btn sec sm" data-go="team">Days off</button></div></div></div>`;
+}
+function bindToday() { root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); }); }
+
+// ---------- Calendar ----------
+let calStart = null, calHost = "";
+function weekStart(d) { const k = dayKeyTZ(d); const [y, m, dd] = k.split("-").map(Number); const u = new Date(Date.UTC(y, m - 1, dd)); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u; }
+function calendarView() {
+  if (!calStart) calStart = weekStart(Date.now());
+  const days = [...Array(6)].map((_, i) => { const d = new Date(calStart); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
+  const H0 = 8, H1 = 18, PX = 48, today = dayKeyTZ(Date.now());
+  const list = D.bookings.filter((b) => b.status !== "cancelled" && (!calHost || b.host_id === +calHost));
+  const mins = (iso) => { const [h, m] = fmt(iso, { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).split(":").map(Number); return h * 60 + m; };
+  const col = (k) => list.filter((b) => dayKeyTZ(b.start_at) === k).map((b) => {
+    const top = Math.max(0, (mins(b.start_at) - H0 * 60) / 60 * PX), h = Math.max(22, (mins(b.end_at) - mins(b.start_at)) / 60 * PX - 2);
+    const host = D.hosts.find((x) => x.id === b.host_id);
+    return `<div class="ev${h < 40 ? " short" : ""}" style="top:${top}px;height:${h}px;background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
+  }).join("");
+  const label = new Intl.DateTimeFormat("en-CA", { month:"long", day:"numeric", timeZone:"UTC" });
+  return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:14px">
+      <div class="row"><button class="btn sec sm" id="cprev">‹ Previous</button><button class="btn sec sm" id="ctoday">This week</button><button class="btn sec sm" id="cnext">Next ›</button>
+      <b style="font-size:15px;margin-left:8px">${label.format(new Date(days[0] + "T12:00:00Z"))} – ${label.format(new Date(days[5] + "T12:00:00Z"))}</b></div>
+      <select id="chost"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id) === calHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
+    <div class="legend" style="margin-bottom:10px">${D.hosts.filter((h) => h.active).map((h) => `<span><i style="background:${hostColor(h.id)}"></i>${esc(h.name)}</span>`).join("")}</div>
+    <div class="wk" style="--days:6"><div style="border-bottom:1px solid var(--line)"></div>
+      ${days.map((k) => `<div class="hd ${k === today ? "today" : ""}">${new Intl.DateTimeFormat("en-CA", { weekday:"short", timeZone:"UTC" }).format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b></div>`).join("")}
+      <div class="hours">${[...Array(H1 - H0)].map((_, i) => `<div>${((H0 + i + 11) % 12) + 1}${H0 + i < 12 ? "am" : "pm"}</div>`).join("")}</div>
+      ${days.map((k) => `<div class="col" style="height:${(H1 - H0) * PX}px">${col(k)}</div>`).join("")}</div>
+    <p class="small muted" style="margin-top:10px">Monday to Saturday, 8 am to 6 pm Eastern. Faded blocks are waiting for payment. The full list is on the Bookings page.</p></div>`;
+}
+function bindCalendar() {
+  const move = (n) => { calStart = new Date(calStart); calStart.setUTCDate(calStart.getUTCDate() + n * 7); render(); };
+  document.getElementById("cprev").onclick = () => move(-1);
+  document.getElementById("cnext").onclick = () => move(1);
+  document.getElementById("ctoday").onclick = () => { calStart = null; render(); };
+  document.getElementById("chost").onchange = (e) => { calHost = e.target.value; render(); };
+}
+
+// ---------- Bookings ----------
+let bookingFilter = "", openNote = 0;
+const hostName = (id) => (D.hosts.find((h) => h.id === id) || {}).name || "";
+const moneyF = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
+function bookingsView() {
+  const now = Date.now();
+  const list = D.bookings.filter((b) => !bookingFilter || b.host_id === +bookingFilter);
+  const up = list.filter((b) => new Date(b.end_at) >= now).sort((a,b) => a.start_at < b.start_at ? -1 : 1);
+  const past = list.filter((b) => new Date(b.end_at) < now).sort((a,b) => a.start_at > b.start_at ? -1 : 1);
+  const needMark = past.filter((b) => b.status === "booked" && !b.attendance).length;
+  const pay = (b) => b.payment_status === "paid" ? `<span class="pill p-ok">Paid ${esc(moneyF(b.amount_cents, b.currency))}</span>`
+    : b.payment_status === "refunded" ? `<span class="pill p-off">Refunded</span>` : b.status === "pending_payment" ? `<span class="pill p-warn">Waiting for payment</span>` : "";
+  const rows = (list, isPast) => list.map((b) => `<tr>
+    <td><b>${esc(when(b.start_at))}</b><div class="small muted">${esc(b.type_name)}${b.one_time ? " · one-time link" : ""}${b.rescheduled_count ? ` · moved ${b.rescheduled_count}×` : ""}</div></td>
+    <td>${esc(b.name)}<div class="small"><a href="mailto:${esc(b.email)}">${esc(b.email)}</a>${b.phone ? " · " + esc(b.phone) : ""}</div>
+      ${b.details ? `<div class="small muted">“${esc(b.details)}”</div>` : ""}
+      <div class="small">${b.prior_no_shows ? `<span class="pill p-err">${b.prior_no_shows} previous no-show${b.prior_no_shows > 1 ? "s" : ""}</span> ` : ""}${b.prior_visits ? `<span class="muted">${b.prior_visits} earlier booking${b.prior_visits > 1 ? "s" : ""}</span>` : `<span class="muted">First booking</span>`}</div>
+      ${openNote === b.id ? `<div style="margin-top:6px"><textarea id="note_${b.id}" style="min-height:60px">${esc(b.staff_note || "")}</textarea><div class="row" style="margin-top:4px"><button class="btn sm" data-savenote="${b.id}">Save note</button><button class="btn sec sm" data-closenote="1">Close</button></div></div>`
+        : b.staff_note ? `<div class="small" style="margin-top:4px;background:#fffbeb;padding:4px 8px;border-radius:6px">📝 ${esc(b.staff_note)}</div>` : ""}</td>
+    <td><span class="who">${avatar(D.hosts.find((x) => x.id === b.host_id))}<b>${esc(b.host_name)}</b></span></td>
+    <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</td>
+    <td>${b.status === "cancelled" ? `<span class="pill p-off">Cancelled${b.cancelled_by ? " by " + esc(b.cancelled_by) : ""}</span>` : b.status === "pending_payment" ? "" : `<span class="pill p-ok">Booked</span>`}
+      ${pay(b) ? `<div style="margin-top:4px">${pay(b)}</div>` : ""}
+      ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended</span>` : b.attendance === "no_show" ? `<span class="pill p-err">No-show</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
+      ${b.sync_error ? `<div class="small" style="margin-top:4px"><span class="pill p-warn" title="${esc(b.sync_error)}">Outlook/email issue</span></div>` : ""}</td>
+    <td class="row">${b.status === "booked" && new Date(b.start_at) > now ? `<button class="btn danger sm" data-cancel="${b.id}">Cancel</button>` : ""}
+      ${isPast && b.status === "booked" ? `<button class="btn sec sm" data-att="${b.id}:attended" ${b.attendance === "attended" ? "disabled" : ""}>Attended</button><button class="btn sec sm" data-att="${b.id}:no_show" ${b.attendance === "no_show" ? "disabled" : ""}>No-show</button>` : ""}
+      ${b.status !== "pending_payment" ? `<button class="btn sec sm" data-note="${b.id}">${b.staff_note ? "Edit note" : "Note"}</button>` : ""}</td></tr>`).join("");
+  const head = `<tr><th>When</th><th>Client</th><th>With</th><th>Where</th><th>Status</th><th></th></tr>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Upcoming (${up.length})</h2>
+    <select id="bf"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id)===bookingFilter?"selected":""}>${esc(h.name)}</option>`).join("")}</select></div>
+    ${up.length ? `<table style="margin-top:12px">${head}${rows(up, false)}</table>` : `<p class="muted">No upcoming bookings.</p>`}</div>
+    <div class="card"><h2>Past 90 days${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
+    <p class="small muted">After each meeting, mark whether the client came. No-shows are flagged the next time that client books.</p>
+    ${past.length ? `<table>${head}${rows(past, true)}</table>` : `<p class="muted">Nothing yet.</p>`}</div>`;
+}
+function bindBookings() {
+  document.getElementById("bf").onchange = (e) => { bookingFilter = e.target.value; render(); };
+  root.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
+    const bk = D.bookings.find((x) => x.id === +b.dataset.cancel);
+    if (!confirm("Cancel this booking? It will be removed from Outlook.")) return;
+    const refund = bk.payment_status === "paid" && confirm(`The client paid ${moneyF(bk.amount_cents, bk.currency)} online. Refund it in full?\n\nOK = refund · Cancel = don't refund`);
+    const notify = confirm("Email the client to tell them it's cancelled?\n\nOK = send email · Cancel = don't email");
+    act(() => api("cancel_booking", { id:bk.id, notify, refund }), refund ? "Cancelled and refunded" : "Booking cancelled");
+  });
+  root.querySelectorAll("[data-att]").forEach((b) => b.onclick = () => { const [id, v] = b.dataset.att.split(":"); act(() => api("set_attendance", { id:+id, attendance:v }), v === "attended" ? "Marked attended" : "Marked no-show"); });
+  root.querySelectorAll("[data-note]").forEach((b) => b.onclick = () => { openNote = +b.dataset.note; render(); document.getElementById("note_" + openNote)?.focus(); });
+  root.querySelectorAll("[data-closenote]").forEach((b) => b.onclick = () => { openNote = 0; render(); });
+  root.querySelectorAll("[data-savenote]").forEach((b) => b.onclick = () => { const id = +b.dataset.savenote; const note = document.getElementById("note_" + id).value; openNote = 0; act(() => api("set_note", { id, note }), "Note saved"); });
+}
+
+// ---------- Event types ----------
+const blankType = () => ({ name:"", slug:"", description:"", client_answer:"", on_website:false, duration_min:30, increment_min:30, buffer_min:0, min_notice_hours:4, max_days_ahead:60, locations:["teams","phone","office"], is_public:true, active:true, sort:0, host_ids:D.hosts.filter((h) => h.active).map((h) => h.id) });
+function eventsView() {
+  if (editing) {
+    const t = editing;
+    const n = (k, l, hint) => `<div><label>${l}</label><input type="number" min="0" id="f_${k}" value="${t[k]}">${hint ? `<div class="small muted">${hint}</div>` : ""}</div>`;
+    return `<div class="card">${returnHost ? `<div class="crumb"><button class="link-btn namelink" id="crumbBack">‹ Back to ${esc(hostName(returnHost))}</button></div>` : ""}<h2>${t.id ? "Edit event type" : "New event type"}</h2>
+      <div class="grid"><div><label>Name</label><input id="f_name" value="${esc(t.name)}" placeholder="e.g. Corporate year-end review"></div>
+      <div><label>Link name</label><input id="f_slug" value="${esc(t.slug)}" placeholder="made from the name"><div class="small muted">${BOOK_URL}?type=…</div></div>
+      ${n("duration_min","Length (minutes)")}${n("increment_min","Start times every (minutes)","e.g. 30 → 10:00, 10:30…")}
+      ${n("buffer_min","Break before/after (minutes)")}${n("min_notice_hours","Minimum notice (hours)")}
+      ${n("max_days_ahead","Bookable up to (days ahead)")}${n("sort","Order on the page")}
+      <div><label>Client answer</label><input id="f_client_answer" value="${esc(t.client_answer || "")}" placeholder="e.g. Corporate tax"><div class="small muted">What the client taps on “What can we help you with?”. Empty = the event name.</div></div>
+      <div><label>Price (CAD)</label><input type="number" min="0" step="0.01" id="f_price" value="${((t.price_cents || 0) / 100) || ""}" placeholder="0 = free"><div class="small muted">${D.payments_connected ? "Clients pay by card when they book." : "Card payments need Stripe connected first."}</div></div></div>
+      <h3>Where can the client choose to meet?</h3>
+      <div class="chk">${Object.entries(LOC).map(([k,l]) => `<label><input type="checkbox" class="f_loc" value="${k}" ${t.locations.includes(k)?"checked":""}> ${l}${k==="office" ? ` <span class="muted small">(${esc(D.settings.office_address)})</span>` : ""}</label>`).join("")}</div>
+      <h3>Who takes this appointment?</h3>
+      <div class="chk">${D.hosts.filter((h) => h.active || t.host_ids.includes(h.id)).map((h) => `<label><input type="checkbox" class="f_host" value="${h.id}" ${t.host_ids.includes(h.id)?"checked":""}> ${esc(h.name)}</label>`).join("")}</div>
+      <p class="small muted">Clients can pick one of these people, or “Anyone available”.</p>
+      <h3>Description</h3><textarea id="f_description" placeholder="Shown to clients (optional)">${esc(t.description)}</textarea>
+      <h3>Visibility</h3>
+      <div class="chk"><label><input type="checkbox" id="f_is_public" ${t.is_public?"checked":""}> Offer on “Any service” links you send</label>
+        <label><input type="checkbox" id="f_on_website" ${t.on_website?"checked":""}> Bookable on the website without a link <span class="muted small">(only when it has a price)</span></label>
+      <label><input type="checkbox" id="f_active" ${t.active?"checked":""}> Active (can be booked)</label></div>
+      <p class="small muted">Untick “Show on the public booking page” to make this a <b>one-time-links-only</b> event: clients can only book it with a personal link you send (for example in a mass email).</p>
+      <div class="row" style="margin-top:16px"><button class="btn" id="save">Save</button><button class="btn sec" id="cancelEdit">Back</button>
+      ${t.id ? `<button class="btn danger" id="del" style="margin-left:auto">Delete</button>` : ""}</div><p class="err" id="ferr"></p></div>`;
+  }
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Event types</h2><button class="btn" id="new">+ New event type</button></div>
+    <table style="margin-top:12px"><tr><th>Name</th><th>Length</th><th>Team</th><th>Where</th><th>Status</th><th>Link</th><th></th></tr>
+    ${D.types.map((t) => `<tr><td><b>${esc(t.name)}</b>${t.description ? `<div class="small muted">${esc(t.description)}</div>` : ""}</td><td>${t.duration_min} min${t.price_cents ? `<div class="small">${esc(moneyF(t.price_cents, t.currency))}</div>` : ""}</td>
+      <td class="small">${t.host_ids.map((i) => esc(hostName(i).split(" ")[0])).join(", ") || `<span class="err">nobody</span>`}</td>
+      <td>${t.locations.map((l) => LOC[l]).join(", ")}</td>
+      <td>${t.active ? (t.is_public ? `<span class="pill p-ok">In the client menu</span>` : `<span class="pill p-blue">Its own links only</span>`) + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
+      <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" title="Makes a link that works for one booking, and copies it">One-time link</button><button class="btn sec sm" data-mklinks="${t.id}">Mass email</button>` : ""}</td>
+      <td><button class="btn sec sm" data-edit="${t.id}">Edit</button></td></tr>`).join("")}</table>
+    <p class="small muted" style="margin-top:12px"><b>One-time link</b> makes a new link and copies it. The client can book by time or by accountant, and the link stops working after one booking.</p></div>`;
+}
+// shared helpers: one-time link button + returning to a member page
+let returnHost = null;
+function backToMember() { if (returnHost) { tab = "team"; pendingHost = returnHost; returnHost = null; } }
+let pendingHost = null;
+function bindQuickLinks() {
+  root.querySelectorAll("[data-otl]").forEach((b) => b.onclick = async () => {
+    try {
+      const j = await api("create_link", { event_type_id:evVal(b.dataset.otl), host_id:+(b.dataset.host || 0) || null, expires_days:14 });
+      const url = BOOK_URL + "?t=" + j.token;
+      try { await navigator.clipboard.writeText(url); toast("One-time link copied: works for one booking, 14 days"); } catch { prompt("One-time link (works for one booking, 14 days):", url); }
+      await refresh();
+    } catch (e) { alert(e.message); }
+  });
+}
+function openEvent(t, hostId) { editing = t; returnHost = hostId || null; tab = "events"; render(); }
+function bindEvents() {
+  const cb = document.getElementById("crumbBack");
+  if (cb) cb.onclick = () => { editing = null; backToMember(); render(); };
+  if (!editing) {
+    document.getElementById("new").onclick = () => { editing = blankType(); render(); };
+    root.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => { editing = { ...D.types.find((t) => t.id === +b.dataset.edit) }; render(); });
+    root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
+    root.querySelectorAll("[data-mklinks]").forEach((b) => b.onclick = () => { linkEvent = +b.dataset.mklinks; tab = "links"; render(); });
+    bindQuickLinks();
+    return;
+  }
+  document.getElementById("cancelEdit").onclick = () => { editing = null; backToMember(); render(); };
+  const del = document.getElementById("del");
+  const delId = editing.id;
+  if (del) del.onclick = () => { if (confirm("Delete this event type? If it already has bookings it will be turned off instead.")) { editing = null; backToMember(); act(() => api("delete_type", { id:delId }), "Done"); } };
+  document.getElementById("save").onclick = async () => {
+    const g = (k) => document.getElementById("f_" + k);
+    const t = { id:editing.id, name:g("name").value, slug:g("slug").value, description:g("description").value,
+      duration_min:+g("duration_min").value, increment_min:+g("increment_min").value, buffer_min:+g("buffer_min").value,
+      min_notice_hours:+g("min_notice_hours").value, max_days_ahead:+g("max_days_ahead").value, sort:+g("sort").value, price:+g("price").value || 0, client_answer:g("client_answer").value,
+      locations:[...root.querySelectorAll(".f_loc:checked")].map((c) => c.value), host_ids:[...root.querySelectorAll(".f_host:checked")].map((c) => +c.value), is_public:g("is_public").checked, on_website:g("on_website").checked, active:g("active").checked };
+    try { await api("save_type", { type:t }); editing = null; backToMember(); toast("Saved"); await refresh(); }
+    catch (e) { document.getElementById("ferr").textContent = e.message; }
+  };
+}
+
+// ---------- Office & holidays ----------
+function hoursView() {
+  return `<div class="card"><h2>Office</h2><div class="grid"><div style="grid-column:1/-1"><label>Office address (for in-person meetings)</label><input id="office" value="${esc(D.settings.office_address)}"></div></div>
+    <button class="btn" id="saveOffice" style="margin-top:14px">Save</button>
+    <p class="small muted">Each person's working hours and personal days off are on the <b>Team</b> tab.</p></div>
+    <div class="card"><h2>Office closed / holidays (everyone)</h2><p class="small muted">Close the office for everyone on a date (holiday), or set special hours for everyone that day.</p>
+    ${dayOffForm("o")}
+    ${overrideTable(D.overrides, "delov")}</div>`;
+}
+function dayOffForm(px) {
+  const today = new Date().toISOString().slice(0,10);
+  return `<div class="row"><input type="date" id="${px}date" min="${today}"><select id="${px}mode"><option value="closed">Off all day</option><option value="custom">Special hours</option></select>
+    <span id="${px}hours" style="display:none"><input type="time" id="${px}from" value="10:00"> – <input type="time" id="${px}to" value="14:00"></span>
+    <input id="${px}note" placeholder="Note (e.g. Christmas, vacation)"><button class="btn" id="${px}add">Add</button></div>`;
+}
+function bindDayOffForm(px, save) {
+  const mode = document.getElementById(px + "mode");
+  mode.onchange = () => document.getElementById(px + "hours").style.display = mode.value === "custom" ? "inline" : "none";
+  document.getElementById(px + "add").onclick = () => {
+    const day = document.getElementById(px + "date").value;
+    if (!day) return alert("Choose a date.");
+    const intervals = mode.value === "custom" ? [[document.getElementById(px + "from").value, document.getElementById(px + "to").value]] : [];
+    act(() => save(day, intervals, document.getElementById(px + "note").value), "Saved");
+  };
+}
+function overrideTable(list, attr) {
+  return list.length ? `<table style="margin-top:12px"><tr><th>Date</th><th>Hours</th><th>Note</th><th></th></tr>${list.map((o) => `<tr><td>${esc(fmt(o.day+"T12:00:00Z", { weekday:"short", month:"short", day:"numeric", year:"numeric", timeZone:"UTC" }))}</td>
+    <td>${o.intervals.length ? o.intervals.map((r) => r.join("–")).join(", ") : `<span class="pill p-off">Off</span>`}</td><td>${esc(o.note || "")}</td>
+    <td><button class="x" data-${attr}="${o.day}">✕</button></td></tr>`).join("")}</table>` : `<p class="muted" style="margin-top:12px">None.</p>`;
+}
+function bindHours() {
+  document.getElementById("saveOffice").onclick = () => act(() => api("save_settings", { office_address:document.getElementById("office").value }), "Saved");
+  bindDayOffForm("o", (day, intervals, note) => api("save_override", { day, intervals, note }));
+  root.querySelectorAll("[data-delov]").forEach((b) => b.onclick = () => act(() => api("delete_override", { day:b.dataset.delov }), "Removed"));
+}
+
+// ---------- Team ----------
+let editingHost = null;
+const hoursSummary = (wh) => {
+  const order = [1,2,3,4,5,6,0], short = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const key = (d) => (wh[d] || []).map((r) => r.join("–")).join(", ");
+  const groups = [];
+  for (const d of order) { const k = key(d); if (!k) continue; const g = groups[groups.length - 1];
+    if (g && g.k === k && order.indexOf(d) === order.indexOf(g.last) + 1) g.last = d; else groups.push({ k, first:d, last:d }); }
+  return groups.length ? groups.map((g) => (g.first === g.last ? short[g.first] : short[g.first] + "–" + short[g.last]) + " " + g.k).join(" · ") : "No hours set";
+};
+function teamView() {
+  if (editingHost) {
+    const h = editingHost, order = [1,2,3,4,5,6,0];
+    const myOv = D.host_overrides.filter((o) => o.host_id === h.id);
+    const first = esc((h.name || "").split(" ")[0]);
+    const mine = h.id ? D.types.filter((t) => t.host_ids.includes(h.id)) : [];
+    const others = h.id ? D.types.filter((t) => !t.host_ids.includes(h.id) && t.active) : [];
+    const eventsCard = h.id ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${first}'s events</h2>
+      <div class="row"><button class="btn" id="m_new_solo">+ New event just for ${first}</button><button class="btn sec" id="m_new_team">+ New team event</button></div></div>
+      ${mine.length ? `<table style="margin-top:12px"><tr><th>Event</th><th>Who</th><th>Length</th><th>Status</th><th></th></tr>${mine.map((t) => {
+        const solo = t.host_ids.length === 1;
+        const with_ = t.host_ids.filter((i) => i !== h.id).map((i) => esc(hostName(i).split(" ")[0])).join(", ");
+        return `<tr><td><button class="namelink" data-medit="${t.id}">${esc(t.name)}</button></td>
+        <td>${solo ? `<span class="pill p-blue">Only ${first}</span>` : `<span class="pill p-ok">Team</span> <span class="small muted">with ${with_}</span>`}</td>
+        <td>${t.duration_min} min</td>
+        <td>${t.active ? (t.is_public ? `<span class="pill p-ok">In the client menu</span>` : `<span class="pill p-blue">Its own links only</span>`) + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
+        <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}` : ""}
+          <button class="btn sec sm" data-medit="${t.id}">Edit</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
+      ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
+    return `<div class="crumb"><button class="namelink" id="h_crumb">‹ Team</button></div>${eventsCard}<div class="card"><h2>${h.id ? esc(h.name) + " — details &amp; hours" : "Add a team member"}</h2>
+      <div class="grid"><div><label>Name</label><input id="h_name" value="${esc(h.name)}"></div>
+      <div><label>Email</label><input id="h_email" type="email" value="${esc(h.email)}"></div>
+      <div><label>Outlook calendar</label><input id="h_cal" type="email" value="${esc(h.calendar_mailbox)}" placeholder="same as email"><div class="small muted">Bookings go on this calendar, and busy times are read from it.</div></div>
+      <div><label>Job title</label><input id="h_title" value="${esc(h.title || "")}" placeholder="e.g. Senior Tax Accountant"></div>
+      <div><label>Photo link</label><input id="h_photo" value="${esc(h.photo_url || "")}" placeholder="https://…"><div class="small muted">Right-click their photo on mmtax.ca → Copy image address.</div></div>
+      <div><label>Order</label><input id="h_sort" type="number" value="${h.sort || 0}"></div></div>
+      ${h.photo_url ? `<div class="who" style="margin-top:12px">${avatar(h, "lg")}<span class="small muted">This is how clients will see ${esc((h.name || "").split(" ")[0])}.</span></div>` : ""}
+      <h3>Working hours (Eastern Time)</h3><p class="small muted">Clients can only book this person inside these hours. Leave a day empty if they don't take appointments that day.</p>
+      <table class="daygrid">${order.map((d) => `<tr><td>${DAYS[d]}</td><td>${(h.weekly_hours[d] || []).map((r, i) =>
+        `<span class="range"><input type="time" data-d="${d}" data-i="${i}" data-k="0" value="${r[0]}">–<input type="time" data-d="${d}" data-i="${i}" data-k="1" value="${r[1]}"><button class="x" data-rm="${d}:${i}" title="Remove">✕</button></span>`).join("") || `<span class="muted">Off</span> `}
+        <button class="btn sec sm" data-add="${d}">+ Add hours</button></td></tr>`).join("")}</table>
+      ${!h.id ? `<h3>Which appointments do they take?</h3><div class="chk">${D.types.filter((t) => t.active).map((t) => `<label><input type="checkbox" class="h_type" value="${t.id}" checked> ${esc(t.name)}</label>`).join("")}</div>` : ""}
+      <div class="chk" style="margin-top:14px"><label><input type="checkbox" id="h_active" ${h.active !== false ? "checked" : ""}> Active (can be booked)</label></div>
+      <div class="row" style="margin-top:16px"><button class="btn" id="h_save">Save</button><button class="btn sec" id="h_back">Back</button>
+      ${h.id ? `<button class="btn danger" id="h_del" style="margin-left:auto">Remove from team</button>` : ""}</div><p class="err" id="h_err"></p></div>
+      ${h.id ? `<div class="card"><h2>${esc(h.name.split(" ")[0])}'s days off &amp; special hours</h2>${dayOffForm("p")}${overrideTable(myOv, "delpov")}</div>` : ""}`;
+  }
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Team (${D.hosts.filter((h) => h.active).length} active)</h2><button class="btn" id="h_new">+ Add team member</button></div>
+    <table style="margin-top:12px"><tr><th>Name</th><th>Hours</th><th>Appointments</th><th>Upcoming</th><th></th></tr>
+    ${D.hosts.map((h) => `<tr style="${h.active ? "" : "opacity:.55"}"><td><div class="who">${avatar(h)}<div><button class="namelink" data-hedit="${h.id}">${esc(h.name)}</button>${h.active ? "" : ` <span class="pill p-off">Inactive</span>`}${h.title ? `<div class="small">${esc(h.title)}</div>` : ""}<div class="small muted">${esc(h.email)}${h.calendar_mailbox !== h.email ? " · calendar: " + esc(h.calendar_mailbox) : ""}</div></div></div></td>
+      <td class="small">${esc(hoursSummary(h.weekly_hours))}</td>
+      <td class="small">${D.types.filter((t) => t.host_ids.includes(h.id)).map((t) => esc(t.name)).join(", ") || "—"}</td>
+      <td>${h.upcoming}</td>
+      <td class="row">${h.active ? `<button class="btn sec sm" data-otl="any" data-host="${h.id}" title="Makes a link that works for one booking with ${esc(h.name)}, and copies it">One-time link</button>` : ""}<button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
+    <p class="small muted" style="margin-top:12px">Click a name to open that person's page: their events, hours and days off. “One-time link” makes a link for one booking with that person; the client picks the service. Every link works once.</p></div>`;
+}
+function bindTeam() {
+  if (!editingHost) {
+    document.getElementById("h_new").onclick = () => { editingHost = { name:"", email:"", calendar_mailbox:"", sort:D.hosts.length, active:true, weekly_hours:{ 1:[["09:00","17:00"]], 2:[["09:00","17:00"]], 3:[["09:00","17:00"]], 4:[["09:00","17:00"]], 5:[["09:00","17:00"]] } }; render(); };
+    root.querySelectorAll("[data-hedit]").forEach((b) => b.onclick = () => { editingHost = JSON.parse(JSON.stringify(D.hosts.find((h) => h.id === +b.dataset.hedit))); render(); });
+    root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
+    bindQuickLinks();
+    return;
+  }
+  const h = editingHost;
+  const keep = () => { h.title = document.getElementById("h_title").value; h.photo_url = document.getElementById("h_photo").value; h.name = document.getElementById("h_name").value; h.email = document.getElementById("h_email").value; h.calendar_mailbox = document.getElementById("h_cal").value; h.sort = +document.getElementById("h_sort").value; h.active = document.getElementById("h_active").checked; };
+  root.querySelectorAll("input[data-d]").forEach((i) => i.onchange = () => { h.weekly_hours[i.dataset.d][+i.dataset.i][+i.dataset.k] = i.value; });
+  root.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => { keep(); const d = b.dataset.add; (h.weekly_hours[d] = h.weekly_hours[d] || []).push(["09:00","17:00"]); render(); });
+  root.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { keep(); const [d,i] = b.dataset.rm.split(":"); h.weekly_hours[d].splice(+i, 1); render(); });
+  document.getElementById("h_back").onclick = () => { editingHost = null; render(); };
+  document.getElementById("h_crumb").onclick = () => { editingHost = null; render(); };
+  if (h.id) {
+    const solo = document.getElementById("m_new_solo"), team = document.getElementById("m_new_team");
+    solo.onclick = () => openEvent({ ...blankType(), host_ids:[h.id], name:"" }, h.id);
+    team.onclick = () => openEvent(blankType(), h.id);
+    root.querySelectorAll("[data-medit]").forEach((b) => b.onclick = () => openEvent({ ...D.types.find((t) => t.id === +b.dataset.medit) }, h.id));
+    const typeBody = (t, host_ids) => ({ id:t.id, name:t.name, slug:t.slug, description:t.description, duration_min:t.duration_min, increment_min:t.increment_min,
+      buffer_min:t.buffer_min, min_notice_hours:t.min_notice_hours, max_days_ahead:t.max_days_ahead, sort:t.sort, locations:t.locations, is_public:t.is_public, on_website:t.on_website, active:t.active, price:(t.price_cents || 0) / 100, client_answer:t.client_answer || "", host_ids });
+    root.querySelectorAll("[data-mrm]").forEach((b) => b.onclick = () => {
+      const t = D.types.find((x) => x.id === +b.dataset.mrm);
+      if (confirm(`Remove ${h.name} from “${t.name}”? Clients won't be able to book ${h.name.split(" ")[0]} for it anymore.`)) { pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, t.host_ids.filter((i) => i !== h.id)) }), "Removed"); }
+    });
+    const jg = document.getElementById("m_join_go");
+    if (jg) jg.onclick = () => { const t = D.types.find((x) => x.id === +document.getElementById("m_join").value); pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, [...t.host_ids, h.id]) }), "Added"); };
+    bindQuickLinks();
+  }
+  document.getElementById("h_save").onclick = async () => {
+    keep();
+    try {
+      await api("save_host", { id:h.id, title:h.title, photo_url:h.photo_url, name:h.name, email:h.email, calendar_mailbox:h.calendar_mailbox || h.email, sort:h.sort, active:h.active, weekly_hours:h.weekly_hours,
+        event_type_ids:[...root.querySelectorAll(".h_type:checked")].map((c) => +c.value) });
+      editingHost = null; toast("Saved"); await refresh();
+    } catch (e) { document.getElementById("h_err").textContent = e.message; }
+  };
+  const del = document.getElementById("h_del");
+  if (del) del.onclick = () => { if (confirm(`Remove ${h.name} from the team? If they have bookings, they'll be set to inactive instead.`)) { const id = h.id; editingHost = null; act(() => api("delete_host", { id }), "Done"); } };
+  if (h.id) {
+    bindDayOffForm("p", (day, intervals, note) => api("save_host_override", { host_id:h.id, day, intervals, note }));
+    root.querySelectorAll("[data-delpov]").forEach((b) => b.onclick = () => act(() => api("delete_host_override", { host_id:h.id, day:b.dataset.delpov }), "Removed"));
+  }
+}
+
+// ---------- One-time links ----------
+let lastLink = null, linkEvent = null, lastBatch = null;
+const linkUrl = (tok) => BOOK_URL + "?t=" + tok;
+const evVal = (v) => v === "any" ? "any" : +v;
+function csvDownload(filename, rows) {
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const text = "﻿" + rows.map((r) => r.map(q).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type:"text/csv;charset=utf-8" }));
+  a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+}
+const safeName = (s) => String(s).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "links";
+function parseList(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim(); if (!line) continue;
+    const parts = line.split(/[\t,;]+/).map((x) => x.trim()).filter(Boolean);
+    const email = parts.find((x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) || "";
+    const name = parts.filter((x) => x !== email).join(" ").replace(/^["']|["']$/g, "");
+    if (!email && /^(name|email|e-mail)$/i.test(name)) continue; // header row
+    out.push({ name, email });
+  }
+  return out;
+}
+function linksView() {
+  const active = D.types.filter((t) => t.active);
+  const sel = linkEvent || "any";
+  const people = `<option value="">Anyone on the team</option>` + D.hosts.filter((h) => h.active).map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join("");
+  const opts = `<option value="any" ${sel==="any"?"selected":""}>Any service — the client picks</option>` + active.map((t) => `<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)} (${t.duration_min} min)${t.is_public ? "" : " — its own links only"}</option>`).join("");
+  const typeName = (id) => id == null ? "Any service" : D.types.find((t) => t.id === id)?.name || "";
+  const status = (l) => l.used_at ? `<span class="pill p-ok">Booked${l.booked_for ? " · " + esc(when(l.booked_for)) : ""}</span>` : l.revoked_at ? `<span class="pill p-off">Cancelled</span>`
+    : (l.expires_at && new Date(l.expires_at) < Date.now()) ? `<span class="pill p-off">Expired</span>` : `<span class="pill p-blue">Not booked yet</span>`;
+  return `<div class="card"><h2>Links for a mass email</h2>
+    <p class="small muted">Each person gets their own link that works <b>once</b>. When they open it, their name and email are already filled in. You get a file with each person's link for a mail merge in Outlook or Word.</p>
+    <div class="grid"><div><label>Event</label><select id="bt">${opts}</select></div>
+    <div><label>With</label><select id="bh">${people}</select></div>
+    <div><label>Mailing name</label><input id="bn" placeholder="e.g. Year-end review 2026"></div>
+    <div><label>Links expire after</label><select id="be"><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="0">Never</option></select></div></div>
+    <h3>Who is it for?</h3>
+    <textarea id="bl" style="min-height:140px" placeholder="Paste from Excel — one person per line: name and email&#10;Jane Smith, jane@example.com&#10;ABC Holdings Inc.	info@abcholdings.ca"></textarea>
+    <div class="row" style="margin-top:8px"><span class="small muted" id="bcount">0 people</span><span class="small muted">— or, without a list, just make</span><input id="bnum" type="number" min="1" max="2000" style="width:90px" placeholder="#"><span class="small muted">blank links</span></div>
+    <button class="btn" id="bmk" style="margin-top:14px">Create links &amp; download file</button>
+    ${lastBatch ? `<div class="linkbox"><b>${lastBatch.links.length} links created for “${esc(lastBatch.name)}”.</b> The file has downloaded.
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="bdl">Download file again</button><button class="btn sec sm" id="bcp">Copy all links</button></div>
+      <p class="small" style="margin:8px 0 0">For the mail merge, use the <b>Booking link</b> column as each person's link.</p></div>` : ""}
+    </div>
+
+    <div class="card"><h2>Mailings</h2>${D.batches.length ? `<table><tr><th>Mailing</th><th>Event</th><th>Created</th><th>Booked</th><th></th></tr>${D.batches.map((b) => `<tr>
+      <td><b>${esc(b.batch)}</b>${b.expires_at ? `<div class="small muted">expires ${esc(fmt(b.expires_at, { month:"short", day:"numeric" }))}</div>` : ""}</td><td>${esc(typeName(b.event_type_id))}${b.host_id ? `<div class="small muted">with ${esc(hostName(b.host_id))}</div>` : ""}</td>
+      <td class="small">${esc(fmt(b.created_at, { month:"short", day:"numeric", year:"numeric" }))}</td>
+      <td><b>${b.used}</b> of ${b.total}${b.revoked ? ` <span class="small muted">(${b.revoked} cancelled)</span>` : ""}</td>
+      <td class="row"><button class="btn sec sm" data-bdl="${esc(b.batch)}">Download list</button>${b.total - b.used - b.revoked > 0 ? `<button class="btn danger sm" data-brv="${esc(b.batch)}">Cancel unused links</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="muted">No mailings yet.</p>`}</div>
+
+    <div class="card"><h2>Single one-time link</h2><p class="small muted">For one client. It works for one booking only.</p>
+    <div class="grid"><div><label>Event</label><select id="lt">${opts}</select></div>
+    <div><label>With</label><select id="lh">${people}</select></div>
+    <div><label>Who is it for?</label><input id="ll" placeholder="e.g. Gilaroo Inc."></div>
+    <div><label>Their email (optional, fills in the form)</label><input id="lm" type="email"></div>
+    <div><label>Expires after</label><select id="le"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="0">Never</option></select></div></div>
+    <button class="btn" id="mk" style="margin-top:14px">Create link</button>
+    ${lastLink ? `<div class="linkbox"><b>New link (copied):</b><br>${esc(linkUrl(lastLink))}<br><button class="btn sm" style="margin-top:8px" data-copy="${esc(linkUrl(lastLink))}">Copy link</button></div>` : ""}
+    ${D.links.length ? `<h3>Recent single links</h3><table><tr><th>Created</th><th>For</th><th>Event</th><th>Status</th><th></th></tr>${D.links.map((l) => {
+      const open = !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < Date.now());
+      return `<tr><td class="small">${esc(fmt(l.created_at, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }))}</td><td>${esc(l.label || "—")}${l.recipient_email ? `<div class="small muted">${esc(l.recipient_email)}</div>` : ""}</td>
+      <td>${esc(typeName(l.event_type_id))}${l.host_id ? `<div class="small muted">with ${esc(hostName(l.host_id))}</div>` : ""}</td><td>${status(l)}${l.expires_at && open ? `<div class="small muted">until ${esc(fmt(l.expires_at, { month:"short", day:"numeric" }))}</div>` : ""}</td>
+      <td class="row">${open ? `<button class="btn sec sm" data-copy="${esc(linkUrl(l.token))}">Copy</button><button class="btn danger sm" data-revoke="${l.token}">Cancel</button>` : ""}</td></tr>`; }).join("")}</table>` : ""}</div>`;
+}
+function bindLinks() {
+  const bl = document.getElementById("bl"), bc = document.getElementById("bcount");
+  bl.oninput = () => { const n = parseList(bl.value).length; bc.textContent = n + (n === 1 ? " person" : " people"); };
+  document.getElementById("bmk").onclick = async (e) => {
+    const name = document.getElementById("bn").value.trim();
+    const recipients = parseList(bl.value);
+    const count = +document.getElementById("bnum").value || 0;
+    if (!name) return alert("Give this mailing a name.");
+    if (!recipients.length && !count) return alert("Paste your list of people, or enter how many blank links to make.");
+    const noEmail = recipients.filter((r) => !r.email).length;
+    if (noEmail && !confirm(`${noEmail} line(s) have no email address. Make links for them anyway?`)) return;
+    e.target.disabled = true; e.target.textContent = "Creating…";
+    try {
+      const j = await api("create_links_bulk", { event_type_id:evVal(document.getElementById("bt").value), host_id:+document.getElementById("bh").value || null, batch:name, expires_days:+document.getElementById("be").value, recipients, count });
+      lastBatch = { name, links:j.links };
+      csvDownload(safeName(name) + ".csv", [["Name","Email","Booking link"], ...j.links.map((l) => [l.name, l.email, linkUrl(l.token)])]);
+      linkEvent = +document.getElementById("bt").value;
+      toast(j.links.length + " links created"); await refresh();
+    } catch (ex) { alert(ex.message); e.target.disabled = false; e.target.textContent = "Create links & download file"; }
+  };
+  const bdl = document.getElementById("bdl");
+  if (bdl) {
+    bdl.onclick = () => csvDownload(safeName(lastBatch.name) + ".csv", [["Name","Email","Booking link"], ...lastBatch.links.map((l) => [l.name, l.email, linkUrl(l.token)])]);
+    document.getElementById("bcp").onclick = () => copy(lastBatch.links.map((l) => [l.name, l.email, linkUrl(l.token)].filter(Boolean).join("\t")).join("\n"));
+  }
+  root.querySelectorAll("[data-bdl]").forEach((b) => b.onclick = async () => {
+    try {
+      const j = await api("batch_links", { batch:b.dataset.bdl });
+      const st = (l) => l.used_at ? "Booked" : l.revoked_at ? "Cancelled" : (l.expires_at && new Date(l.expires_at) < Date.now()) ? "Expired" : "Not booked yet";
+      csvDownload(safeName(b.dataset.bdl) + ".csv", [["Name","Email","Booking link","Status","Booked for"], ...j.links.map((l) => [l.name, l.email, linkUrl(l.token), st(l), l.booked_for ? when(l.booked_for) : ""])]);
+    } catch (ex) { alert(ex.message); }
+  });
+  root.querySelectorAll("[data-brv]").forEach((b) => b.onclick = () => { if (confirm(`Cancel all unused links in “${b.dataset.brv}”? People who already booked keep their appointment.`)) act(() => api("revoke_batch", { batch:b.dataset.brv }), "Unused links cancelled"); });
+  document.getElementById("mk").onclick = () => act(async () => {
+    const label = document.getElementById("ll").value, email = document.getElementById("lm").value.trim();
+    const j = await api("create_link", { event_type_id:evVal(document.getElementById("lt").value), host_id:+document.getElementById("lh").value || null, label, email, expires_days:+document.getElementById("le").value });
+    lastLink = j.token; copy(linkUrl(lastLink));
+  });
+  root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
+  root.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = () => { if (confirm("Cancel this link? The client won't be able to use it.")) act(() => api("revoke_link", { token:b.dataset.revoke }), "Link cancelled"); });
+}
+
+refresh().catch(() => {});
+</script>
+</body>
+</html>

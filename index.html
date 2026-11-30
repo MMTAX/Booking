@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book an appointment — MM Tax</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  /* Same look as the MMTAX CRM: its colour tokens, Inter, rounded cards and buttons; follows the visitor's dark mode. */
+  :root { --bg:#f6f7f6; --surface:#fff; --sunk:#eff1ef; --line:#e1e5e2; --fg:#1a2420; --muted:#5d6862; --accent:#0b7d3f; --accent-fg:#fff; --accent-soft:#e4f3ea;
+    --bad:#b42318; --bad-bg:#fdecea; --good:#1c7c46; --good-bg:#e3f4ea; --shadow:0 1px 2px rgba(20,40,30,.05); --sans:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; color-scheme:light; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111613; --surface:#192019; --sunk:#141a16; --line:#2a332d; --fg:#e3e9e5; --muted:#9aa69f; --accent:#4cc38a; --accent-fg:#0b1a12; --accent-soft:#17301f;
+    --bad:#f08a80; --bad-bg:#3a1d1b; --good:#6fd39a; --good-bg:#16301f; --shadow:none; color-scheme:dark; } .top img { background:#fff; border-radius:8px; padding:3px; } }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; font-family:var(--sans); font-size:14px; line-height:1.45; color:var(--fg); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  h1, h2, h3 { margin:0; font-weight:600; text-wrap:balance; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+  button { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+  /* header: logo and name like the CRM's menu */
+  .top { background:var(--surface); border-bottom:1px solid var(--line); }
+  .top .in { max-width:1160px; margin:0 auto; padding:12px 20px; display:flex; align-items:center; gap:10px; }
+  .top img { height:46px; width:auto; display:block; }
+  .brandtext { display:flex; flex-direction:column; line-height:1.2; } .brandtext strong { font-size:15px; letter-spacing:.02em; color:var(--fg); } .brandtext span { font-size:10.5px; color:var(--muted); }
+  .top nav { margin-left:auto; display:flex; gap:18px; align-items:center; font-weight:500; }
+  .top nav a { color:var(--fg); } .top nav a:hover { color:var(--accent); text-decoration:none; }
+  .top nav a.cta { background:var(--accent); color:var(--accent-fg); padding:7px 12px; border-radius:9px; }
+  .hero .in { max-width:1160px; margin:0 auto; padding:22px 20px 6px; }
+  .hero h1 { font-size:19.5px; }
+  .hero p { margin:4px 0 0; color:var(--muted); }
+
+  .steps { max-width:1160px; margin:14px auto 0; padding:0 20px; display:flex; gap:8px; list-style:none; flex-wrap:wrap; }
+  .steps li { display:inline-flex; align-items:center; gap:7px; padding:5px 12px 5px 6px; border:1px solid var(--line); background:var(--surface); border-radius:999px; font-weight:500; color:var(--muted); font-size:13px; }
+  .steps li b { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:50%; border:2px solid var(--line); font-size:10px; background:var(--surface); color:var(--fg); }
+  .steps li.on { color:var(--fg); border-color:var(--accent); } .steps li.on b { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .steps li.done b { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); }
+
+  main { max-width:1160px; margin:16px auto 50px; padding:0 20px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; align-items:start; }
+  main.single { grid-template-columns:minmax(0,1fr); max-width:720px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:20px; }
+  .panel h2 { font-size:15px; margin-bottom:4px; }
+  .lead { color:var(--muted); margin:0 0 16px; }
+  .back { background:none; border:0; color:var(--accent); cursor:pointer; padding:0; margin-bottom:12px; font-weight:500; }
+
+  .svc { display:grid; gap:10px; }
+  .svc button { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 16px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:14px 16px; cursor:pointer; }
+  .svc button:hover { border-color:var(--accent); background:var(--sunk); }
+  .svc h3 { font-size:15px; }
+  .svc .meta { color:var(--muted); font-size:12.5px; }
+  .svc .go { grid-row:1 / span 2; grid-column:2; align-self:center; background:var(--accent); color:var(--accent-fg); padding:7px 12px; border-radius:9px; font-weight:500; font-size:13px; }
+
+  .people { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
+  .person { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 10px 14px; text-align:center; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
+  .person:hover { border-color:var(--accent); background:var(--sunk); }
+  .person.on { border-color:var(--accent); background:var(--accent-soft); }
+  .person b { font-size:14px; font-weight:600; } .person .t { color:var(--muted); font-size:12px; }
+  .ph { width:72px; height:72px; border-radius:50%; object-fit:cover; background:var(--sunk); border:1px solid var(--line); color:var(--fg); display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:600; margin-bottom:8px; }
+  .ph.sm { width:32px; height:32px; font-size:11px; margin:0; }
+  .person.any .ph { background:var(--accent-soft); color:var(--accent); border-color:var(--accent-soft); font-size:24px; }
+
+  .avail { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:14px; }
+  .chip { border:1px dashed var(--line); background:var(--surface); border-radius:6px; padding:4px 9px; font-size:12.5px; color:var(--muted); cursor:pointer; }
+  .chip:hover { border-color:var(--accent); color:var(--accent); }
+  .chip.on { border-style:solid; border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
+  .two { display:grid; grid-template-columns:minmax(0,1fr) 210px; gap:20px; }
+  .calhead { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .calhead b { font-size:15px; font-weight:600; }
+  .calhead button { border:1px solid var(--line); background:var(--surface); border-radius:9px; width:34px; height:34px; cursor:pointer; font-size:16px; }
+  .calhead button:hover:not(:disabled) { border-color:var(--accent); }
+  .calhead button:disabled { opacity:.35; cursor:default; }
+  .cal { display:grid; grid-template-columns:repeat(7, minmax(0,1fr)); gap:4px; text-align:center; }
+  .cal .dow { font-size:11px; color:var(--muted); font-weight:500; padding:4px 0; text-transform:uppercase; letter-spacing:.06em; }
+  .cal button { height:40px; border:0; border-radius:9px; background:transparent; color:var(--muted); opacity:.55; cursor:default; font-variant-numeric:tabular-nums; }
+  .cal button.av { opacity:1; background:var(--accent-soft); color:var(--accent); font-weight:600; cursor:pointer; }
+  .cal button.av:hover { outline:1px solid var(--accent); }
+  .cal button.sel { background:var(--accent); color:var(--accent-fg); }
+  .cal button.today { text-decoration:underline; }
+  .times { display:flex; flex-direction:column; gap:6px; max-height:420px; overflow:auto; padding-right:2px; }
+  .times button { padding:9px 8px; border:1px solid var(--line); border-radius:9px; color:var(--fg); background:var(--surface); font-weight:600; cursor:pointer; font-variant-numeric:tabular-nums; }
+  .times button:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
+  .times .names { display:block; font-weight:400; font-size:11.5px; color:var(--muted); }
+  .dayhead { font-weight:600; margin-bottom:8px; }
+  .tz { color:var(--muted); font-size:11.5px; margin-top:10px; }
+
+  label { display:block; font-size:12px; color:var(--muted); margin:14px 0 5px; }
+  input, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:9px; font:inherit; color:var(--fg); background:var(--surface); }
+  textarea { min-height:80px; resize:vertical; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; }
+  .locs { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; }
+  .locs label { margin:0; font-size:14px; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; gap:9px; align-items:flex-start; }
+  .locs label:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+  .locs input { width:auto; margin-top:3px; accent-color:var(--accent); }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--accent); color:var(--accent-fg); border:1px solid var(--accent); border-radius:9px; padding:9px 16px; font-weight:500; cursor:pointer; margin-top:18px; }
+  .btn:hover { filter:brightness(.95); text-decoration:none; }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  .btn.ghost { background:var(--surface); color:var(--fg); border-color:var(--line); } .btn.ghost:hover { border-color:var(--accent); filter:none; }
+  .err { color:var(--bad); margin-top:10px; }
+  .hp { position:absolute; left:-9999px; }
+  .note { background:var(--accent-soft); border-radius:8px; padding:10px 14px; font-size:13px; margin-top:14px; }
+
+  aside { position:sticky; top:16px; display:grid; gap:12px; }
+  .sum { background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:16px; }
+  .sum h3 { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:12px; }
+  .sum dl { margin:0; display:grid; gap:10px; }
+  .sum dt { font-size:11px; color:var(--muted); }
+  .sum dd { margin:1px 0 0; font-weight:600; }
+  .sum .who { display:flex; gap:8px; align-items:center; }
+  .sum .empty { color:var(--muted); font-weight:400; opacity:.7; }
+  .help { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; font-size:12.5px; color:var(--muted); }
+  .help b { color:var(--fg); display:block; margin-bottom:2px; }
+
+  .done { text-align:center; }
+  .check { width:52px; height:52px; border-radius:50%; background:var(--good-bg); color:var(--good); font-size:26px; display:inline-flex; align-items:center; justify-content:center; margin-bottom:10px; }
+  .done .box { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:16px auto; max-width:420px; text-align:left; }
+  .done .box div { padding:3px 0; }
+  .done .ir { display:flex; gap:9px; align-items:flex-start; } .done .ir svg { flex:none; margin-top:2px; color:var(--muted); }
+  .cals { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:6px 0 2px; }
+  .cals a { border:1px solid var(--line); border-radius:9px; padding:7px 12px; color:var(--fg); font-weight:500; }
+  .cals a:hover { border-color:var(--accent); text-decoration:none; }
+  .center { text-align:center; padding:40px 20px; }
+  footer { text-align:center; color:var(--muted); font-size:11.5px; padding:0 20px 28px; }
+
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } aside { position:static; order:-1; } .help { display:none; } }
+  @media (max-width:640px) {
+    .top nav a:not(.cta) { display:none; } .top img { height:36px; } .brandtext span { display:none; }
+    .steps li { font-size:0; padding:4px; gap:0; } .steps li b { font-size:10px; }
+    main { padding:0 12px; } .panel { padding:16px 14px; }
+    .two { grid-template-columns:minmax(0,1fr); }
+    .times { flex-direction:row; flex-wrap:wrap; max-height:none; } .times button { flex:1 1 calc(33% - 6px); }
+    .row2 { grid-template-columns:1fr; }
+    input, textarea { font-size:16px; }
+    .svc button { grid-template-columns:1fr; } .svc .go { grid-row:auto; grid-column:auto; justify-self:start; margin-top:8px; order:2; } .svc button > div { order:1; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a href="https://www.mmtax.ca/"><img src="https://mmtax-crm.onrender.com/logo.png" alt="MMTAX" width="60" height="46"></a>
+  <span class="brandtext"><strong>MMTAX</strong><span>Accounting &amp; Tax Services</span></span>
+  <nav><a href="https://www.mmtax.ca/services">Services</a><a href="https://www.mmtax.ca/about-us">About Us</a><a href="https://www.mmtax.ca/contact-us">Contact Us</a><a class="cta" href="https://upload.mmtax.ca/">Client Portal</a></nav>
+</div></header>
+<section class="hero"><div class="in"><h1 id="heroTitle">Book an appointment</h1><p id="heroSub">Choose a service, the accountant you'd like to meet, and a time that suits you.</p></div></section>
+<ol class="steps" id="steps"></ol>
+<main id="main"><div class="panel center">Loading…</div></main>
+<footer>MM Tax · 2898 South Sheridan Way, Unit 200, Oakville, ON L6J 7L5 · (289) 999-2329 · <a href="mailto:info@mmtax.ca">info@mmtax.ca</a></footer>
+
+<script>
+{
+// ===== Settings =====
+const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-public";
+// =====================
+
+const main = document.getElementById("main");
+const q = new URLSearchParams(location.search);
+const LOC = { teams:["Microsoft Teams","Video call, link sent by email"], phone:["Phone call","We call you"], office:["In person","At our Oakville office"] };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const money = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
+let TZ = "America/Toronto";
+const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
+const dayFmt = (k, o) => new Intl.DateTimeFormat("en-CA", { timeZone:"UTC", ...o }).format(new Date(k + "T12:00:00Z"));
+const ICON = { doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  pin:'<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', card:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>' };
+const ic = (k) => `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+const initials = (n) => String(n || "").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+
+async function api(params, body) {
+  const r = await fetch(API + "?" + new URLSearchParams(params), body ? { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({ error:"We can't reach the booking service. Please try again or call (289) 999-2329." }));
+  if (!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+
+// ---------- state ----------
+const S = { step:"service", mode:"book", types:[], type:null, params:{}, hosts:[], host:"any", pickHost:"any", booking:null, prefill:null, office:"",
+  month:null, slots:{}, loaded:new Set(), day:null, time:null, shownAt:0, fromList:false, anyLink:false, linkT:"", choices:[] };
+const hostById = (id) => S.hosts.find((h) => h.id === +id);
+const photo = (h, cls = "") => h && h.photo ? `<img class="ph ${cls}" src="${esc(h.photo)}" alt="">` : `<span class="ph ${cls}">${esc(initials(h ? h.name : "?"))}</span>`;
+const slotList = (day) => S.slots[day] || [];
+
+function setHero(title, sub) { document.getElementById("heroTitle").textContent = title; document.getElementById("heroSub").textContent = sub; }
+function steps(active) {
+  const list = [["service","Service"], ["host","Accountant"], ["time","Date & time"], ["form", S.mode === "reschedule" ? "Confirm" : "Your details"], ["done","Done"]]
+    .filter(([k]) => !(k === "service" && ((S.params.t && !S.anyLink) || S.mode === "reschedule")) && !(k === "host" && S.hosts.length === 1 && S.step !== "service"));
+  const idx = list.findIndex(([k]) => k === (active === "who" ? "time" : active));
+  document.getElementById("steps").innerHTML = list.map(([k, l], i) => `<li class="${i === idx ? "on" : i < idx ? "done" : ""}"><b>${i < idx ? "✓" : i + 1}</b>${l}</li>`).join("");
+}
+function layout(content, withSummary = true) {
+  main.className = withSummary ? "" : "single";
+  main.innerHTML = withSummary ? `<div class="panel">${content}</div><aside>${summary()}<div class="help"><b>Questions?</b>Call us at (289) 999-2329 or email <a href="mailto:info@mmtax.ca">info@mmtax.ca</a>.</div></aside>` : `<div class="panel">${content}</div>`;
+  window.scrollTo({ top:0, behavior:"smooth" });
+}
+function summary() {
+  const t = S.type, who = S.pickHost !== "any" ? hostById(S.pickHost) : S.host !== "any" ? hostById(S.host) : null;
+  const e = (s) => `<span class="empty">${s}</span>`;
+  return `<div class="sum"><h3>${S.mode === "reschedule" ? "Rescheduling" : "Your appointment"}</h3><dl>
+    ${S.mode === "reschedule" ? `<div><dt>Currently</dt><dd>${esc(S.booking.when)}<br><span style="font-weight:400">with ${esc(S.booking.host)}</span></dd></div>` : ""}
+    <div><dt>Service</dt><dd>${t ? `${esc(t.name)}<br><span style="font-weight:400;color:var(--muted)">${t.duration_min} minutes</span>` : e("Choose a service")}</dd></div>
+    <div><dt>Accountant</dt><dd>${who ? `<span class="who">${photo(who, "sm")}<span>${esc(who.name)}${who.title ? `<br><span style="font-weight:400;color:var(--muted);font-size:13px">${esc(who.title)}</span>` : ""}</span></span>` : t ? "Anyone available" : e("—")}</dd></div>
+    <div><dt>Date &amp; time</dt><dd>${S.time ? `${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric" }))}<br>${esc(fmt(S.time, { hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}` : e("Choose a time")}</dd></div>
+    ${t && t.price_cents && S.mode !== "reschedule" ? `<div><dt>Price</dt><dd>${money(t.price_cents, t.currency)} <span style="font-weight:400;color:var(--muted);font-size:13px">paid online</span></dd></div>` : ""}
+  </dl>${S.params.t ? `<div class="note">Private one-time link: it works for one booking.</div>` : ""}</div>`;
+}
+function fail(msg) {
+  steps("none"); setHero("Book an appointment", "");
+  layout(`<div class="center"><h2>Sorry</h2><p class="lead" style="margin-top:10px">${esc(msg)}</p><a class="btn" style="display:inline-block;text-decoration:none" href="?">Book online</a></div>`, false);
+}
+
+// ---------- no link: the website books its paid events directly (owner, 2026-11-30) ----------
+async function showWebsite() {
+  const j = await api({ a:"types" });
+  j.types = j.types.filter((t) => t.price_cents > 0); // website bookings must be paid (owner, 2026-11-30)
+  if (!j.types.length) return fail("Online booking isn't open right now. Please call us at (289) 999-2329.");
+  if (j.types.length === 1) return start({ type:j.types[0].slug });
+  S.anyLink = true; S.linkT = ""; S.choices = j.types; showServices();
+}
+
+// ---------- a used link opened again: show that booking (owner, 2026-11-30) ----------
+function showUsed(b) {
+  steps("none"); document.getElementById("steps").innerHTML = "";
+  setHero("Your appointment", "This link was used to book the appointment below.");
+  const live = b.status === "booked" && !b.past;
+  layout(`<div class="center"><h2>${b.status === "cancelled" ? "This appointment was cancelled" : b.past ? "This appointment has passed" : "You're booked"}</h2>
+    <div class="done"><div class="box"><div><b>${esc(b.type)}</b> with ${esc(b.host)}</div><div>${esc(b.when)}</div><div>${esc(b.location)}</div></div></div>
+    ${live ? `<div class="cals"><a href="?reschedule=${encodeURIComponent(b.cancel)}">Reschedule</a><a href="?cancel=${encodeURIComponent(b.cancel)}">Cancel</a></div>`
+      : `<p class="lead">This link worked once and can't book again. <a href="?">Book online</a> or call (289) 999-2329.</p>`}</div>`, false);
+}
+
+// ---------- "Any service" link: the client's answer picks the event ----------
+function showServices() {
+  S.step = "service"; S.type = null; S.time = null; S.host = "any"; S.pickHost = "any";
+  steps("service");
+  setHero("Book your appointment", S.linkT ? "This private link works for one booking." : "Choose a service, an accountant and a time.");
+  layout(`<h2>What can we help you with?</h2><p class="lead">Choose what fits best and we'll show the right appointment.</p>
+    <div class="svc">${S.choices.map((t) => `<button data-slug="${esc(t.slug)}"><h3>${esc(t.client_answer || t.name)}</h3><span class="go">Select</span>
+      <div><div class="meta">${esc(t.name)} · ${t.duration_min} minutes${t.price_cents ? " · " + money(t.price_cents, t.currency) : ""}</div>${t.description ? `<div style="margin-top:4px">${esc(t.description)}</div>` : ""}</div></button>`).join("")}</div>`, false);
+  main.querySelectorAll("[data-slug]").forEach((b) => b.onclick = () => start(S.linkT ? { t:S.linkT, type:b.dataset.slug } : { type:b.dataset.slug }).catch((e) => fail(e.message)));
+}
+
+// ---------- load an event (by type, one-time link, or booking to reschedule) ----------
+async function start(params) {
+  S.params = params; S.slots = {}; S.loaded.clear(); S.day = null; S.time = null; S.pickHost = "any"; S.host = "any";
+  const j = await api({ a:"type", ...params });
+  if (j.used) return showUsed(j.booking);
+  if (j.choose) { S.anyLink = true; S.linkT = params.t; S.choices = j.services; S.prefill = j.prefill; return showServices(); }
+  S.type = j.type; S.office = j.office_address; TZ = j.timezone; S.prefill = j.prefill; S.hosts = j.hosts || [];
+  if (params.c) {
+    S.mode = "reschedule"; S.booking = j.booking;
+    if (j.booking.status !== "booked") return fail("This appointment is cancelled, so it can't be moved. You can book a new time instead.");
+    if (new Date(j.booking.start) < new Date()) return fail("This appointment has already passed.");
+    setHero("Reschedule your appointment", "Pick a new time. You'll get an updated confirmation by email.");
+    if (S.hosts.some((h) => h.id === j.booking.host_id)) S.host = String(j.booking.host_id);
+    return showTime();
+  }
+  setHero(params.t ? "Book your appointment" : "Book a " + S.type.name.toLowerCase(), params.t ? "This private link works for one booking."
+    : "Pick an accountant and a time." + (S.type.price_cents ? " Paid online by card when you book." : ""));
+  if (S.hosts.length === 1) { S.host = String(S.hosts[0].id); return showTime(); }
+  if (q.get("with") && S.hosts.some((h) => String(h.id) === q.get("with"))) { S.host = q.get("with"); return showTime(); }
+  showHosts();
+}
+
+// ---------- step 2: accountant ----------
+function showHosts() {
+  S.step = "host"; steps("host");
+  layout(`${S.anyLink ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
+    <h2>Who would you like to meet?</h2><p class="lead">Pick an accountant, or choose “Anyone available” to see the most times.</p>
+    <div class="people"><button class="person any ${S.host === "any" ? "on" : ""}" data-h="any"><span class="ph">★</span><b>Anyone available</b><span class="t">Earliest times</span></button>
+    ${S.hosts.map((h) => `<button class="person ${S.host === String(h.id) ? "on" : ""}" data-h="${h.id}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`).join("")}</div>`);
+  const b = document.getElementById("back"); if (b) b.onclick = () => showServices();
+  main.querySelectorAll("[data-h]").forEach((x) => x.onclick = () => { S.host = x.dataset.h; S.slots = {}; S.loaded.clear(); S.day = null; showTime(); });
+}
+
+// ---------- step 3: date & time ----------
+const monthKey = () => S.month.toISOString().slice(0, 7);
+async function loadMonth() {
+  const key = monthKey();
+  if (S.loaded.has(key)) return;
+  const y = S.month.getUTCFullYear(), m = S.month.getUTCMonth();
+  const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const j = await api({ a:"slots", ...S.params, host:S.host, from:`${key}-01`, days });
+  Object.assign(S.slots, j.slots); S.loaded.add(key);
+}
+async function showTime() {
+  S.step = "time"; S.time = null; S.pickHost = "any"; steps("time");
+  layout(`<p class="lead">Finding open times…</p>`);
+  if (!S.month) { const n = new Date(); S.month = new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1)); }
+  await loadMonth();
+  if (!Object.keys(S.slots).length) { S.month = new Date(Date.UTC(S.month.getUTCFullYear(), S.month.getUTCMonth() + 1, 1)); await loadMonth(); }
+  const first = Object.keys(S.slots).sort()[0];
+  if (first && first.slice(0, 7) !== monthKey()) { const [y, m] = first.split("-").map(Number); S.month = new Date(Date.UTC(y, m - 1, 1)); await loadMonth(); }
+  if (!S.day && first) S.day = first;
+  renderTime();
+}
+function renderTime() {
+  const y = S.month.getUTCFullYear(), m = S.month.getUTCMonth();
+  const firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay(), days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const now = new Date(), thisMonth = Date.UTC(now.getFullYear(), now.getMonth(), 1);
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone:TZ }).format(now);
+  let cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d) => `<div class="dow">${d}</div>`).join("") + "<div></div>".repeat(firstDow);
+  for (let d = 1; d <= days; d++) {
+    const k = `${monthKey()}-${String(d).padStart(2, "0")}`, av = slotList(k).length;
+    cells += `<button ${av ? `class="av${S.day === k ? " sel" : ""}${k === todayKey ? " today" : ""}" data-day="${k}"` : `disabled class="${k === todayKey ? "today" : ""}"`} aria-label="${dayFmt(k, { weekday:"long", month:"long", day:"numeric" })}${av ? ", " + av + " times" : ", no times"}">${d}</button>`;
+  }
+  const next = Object.keys(S.slots).filter((k) => k >= todayKey).sort().slice(0, 4);
+  const times = S.day ? slotList(S.day) : [];
+  const many = S.host === "any" && S.hosts.length > 1;
+  const who = S.host !== "any" ? hostById(S.host) : null;
+  layout(`${S.mode !== "reschedule" && S.hosts.length > 1 ? `<button class="back" id="back">‹ Choose a different accountant</button>` : S.anyLink && S.mode !== "reschedule" ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
+    <h2>Choose a date &amp; time</h2><p class="lead">${who ? `Open times for ${esc(who.name)}.` : "Open times for our whole team."}${S.mode === "reschedule" && S.hosts.length > 1 ? ` <button class="chip" id="switch">${who ? "See everyone's times" : "Only " + esc(S.booking.host)}</button>` : ""}</p>
+    ${next.length ? `<div class="avail"><span style="font-size:14px;color:var(--muted)">Next available:</span>${next.map((k) => `<button class="chip ${S.day === k ? "on" : ""}" data-day="${k}">${esc(dayFmt(k, { weekday:"short", month:"short", day:"numeric" }))}</button>`).join("")}</div>` : ""}
+    <div class="two"><div>
+      <div class="calhead"><button id="prev" ${S.month.getTime() <= thisMonth ? "disabled" : ""} aria-label="Previous month">‹</button><b>${new Intl.DateTimeFormat("en-CA", { month:"long", year:"numeric", timeZone:"UTC" }).format(S.month)}</b><button id="next" aria-label="Next month">›</button></div>
+      <div class="cal">${cells}</div>
+      <p class="tz">Times are in Eastern Time (Toronto).</p>
+    </div><div>
+      ${S.day ? `<div class="dayhead">${esc(dayFmt(S.day, { weekday:"long", month:"long", day:"numeric" }))}</div>
+        <div class="times">${times.map(([t, ids]) => `<button data-time="${t}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${many ? `<span class="names">${esc(ids.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`).join("") || `<p class="lead">No times this day.</p>`}</div>`
+      : `<p class="lead">${Object.keys(S.slots).length ? "Pick a green day to see times." : "No open times this month. Try the next month."}</p>`}
+    </div></div>`);
+  const back = document.getElementById("back");
+  if (back) back.onclick = () => S.hosts.length > 1 ? showHosts() : showServices();
+  const sw = document.getElementById("switch");
+  if (sw) sw.onclick = () => { S.host = S.host === "any" ? String(S.booking.host_id) : "any"; S.slots = {}; S.loaded.clear(); S.day = null; showTime(); };
+  main.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => { S.day = b.dataset.day; const [yy, mm] = S.day.split("-").map(Number); S.month = new Date(Date.UTC(yy, mm - 1, 1)); renderTime(); });
+  main.querySelectorAll("[data-time]").forEach((b) => b.onclick = () => {
+    S.time = b.dataset.time;
+    const ids = (slotList(S.day).find(([t]) => t === S.time) || [, []])[1];
+    if (S.host !== "any") { S.pickHost = S.host; return S.mode === "reschedule" ? showMove() : showForm(); }
+    if (ids.length > 1) return showWho(ids);
+    S.pickHost = String(ids[0]); S.mode === "reschedule" ? showMove() : showForm();
+  });
+  document.getElementById("prev").onclick = () => changeMonth(-1);
+  document.getElementById("next").onclick = () => changeMonth(1);
+}
+async function changeMonth(n) {
+  S.month = new Date(Date.UTC(S.month.getUTCFullYear(), S.month.getUTCMonth() + n, 1)); S.day = null;
+  try { await loadMonth(); } catch (e) { alert(e.message); }
+  const first = Object.keys(S.slots).filter((k) => k.startsWith(monthKey())).sort()[0];
+  if (first) S.day = first;
+  renderTime();
+}
+function showWho(ids) {
+  S.step = "who"; steps("who");
+  layout(`<button class="back" id="back">‹ Choose a different time</button>
+    <h2>Who would you like to meet with?</h2><p class="lead">These accountants are free on ${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }))}.</p>
+    <div class="people"><button class="person any" data-p="any"><span class="ph">★</span><b>No preference</b><span class="t">Whoever is free</span></button>
+    ${ids.map((i) => { const h = hostById(i); return `<button class="person" data-p="${i}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`; }).join("")}</div>`);
+  document.getElementById("back").onclick = () => { S.time = null; renderTime(); };
+  main.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { S.pickHost = b.dataset.p; S.mode === "reschedule" ? showMove() : showForm(); });
+}
+
+// ---------- step 4: details ----------
+function showForm(error) {
+  S.step = "form"; steps("form");
+  const t = S.type;
+  const locs = t.locations.map((l, i) => `<label><input type="radio" name="loc" value="${l}" ${i === 0 ? "checked" : ""}><span><b>${LOC[l][0]}</b><br><span style="color:var(--muted);font-size:14px">${esc(l === "office" ? S.office : LOC[l][1])}</span></span></label>`).join("");
+  layout(`<button class="back" id="back">‹ Choose a different time</button>
+    <h2>Your details</h2><p class="lead">We'll send your confirmation to this email.</p>
+    <form id="f" novalidate>
+      <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
+      <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
+      <label for="phone">Phone <span id="phonereq" style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="phone" type="tel" autocomplete="tel" style="max-width:320px">
+      <label>How would you like to meet? *</label><div class="locs">${locs}</div>
+      <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
+      <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <div class="note">Please don't type your SIN or other ID numbers here. If we need documents, we'll ask you to use our secure <a href="https://upload.mmtax.ca/">Client Portal</a>.</div>
+      <div class="err" id="err">${esc(error || "")}</div>
+      <button class="btn" id="go">${t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
+    </form>`);
+  if (S.prefill) { if (S.prefill.name) document.getElementById("name").value = S.prefill.name; if (S.prefill.email) document.getElementById("email").value = S.prefill.email; }
+  const pr = () => document.getElementById("phonereq").textContent = document.querySelector("[name=loc]:checked").value === "phone" ? "*" : "(optional)";
+  main.querySelectorAll("[name=loc]").forEach((r) => r.onchange = pr); pr();
+  document.getElementById("back").onclick = () => { S.time = null; S.pickHost = "any"; renderTime(); steps("time"); };
+  document.getElementById("f").onsubmit = submit;
+  S.shownAt = Date.now();
+}
+async function submit(e) {
+  e.preventDefault();
+  const v = (id) => document.getElementById(id).value.trim();
+  const err = document.getElementById("err"), btn = document.getElementById("go");
+  const body = { a:"book", ...S.params, start:S.time, host:S.pickHost, name:v("name"), email:v("email"), phone:v("phone"), details:v("details"), website:v("website"),
+    location:document.querySelector("[name=loc]:checked").value, ft:Date.now() - S.shownAt };
+  if (body.name.length < 2) return err.textContent = "Please enter your full name.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
+  if (body.location === "phone" && body.phone.replace(/\D/g, "").length < 10) return err.textContent = "Please enter a phone number so we can call you.";
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
+  try {
+    const j = await api({}, body);
+    if (j.payment_url) { btn.textContent = "Opening secure payment…"; location.href = j.payment_url; return; }
+    done(j.booking, "You're booked!");
+  } catch (ex) {
+    if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
+    btn.disabled = false; btn.textContent = label; err.textContent = ex.message;
+  }
+}
+
+// ---------- reschedule confirm ----------
+function showMove() {
+  S.step = "form"; steps("form");
+  const who = S.pickHost !== "any" ? hostById(S.pickHost) : null;
+  layout(`<button class="back" id="back">‹ Choose a different time</button>
+    <h2>Move your appointment?</h2>
+    <p class="lead" style="margin-top:12px">From <b>${esc(S.booking.when)}</b> with ${esc(S.booking.host)}</p>
+    <p style="font-size:18px">To <b>${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}</b>${who ? " with " + esc(who.name) : ""}</p>
+    <div class="err" id="err"></div><button class="btn" id="go">Yes, move it</button>`);
+  document.getElementById("back").onclick = () => { S.time = null; renderTime(); steps("time"); };
+  document.getElementById("go").onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "Moving…";
+    try { done((await api({}, { a:"reschedule", c:S.params.c, start:S.time, host:S.pickHost })).booking, "Your appointment is moved"); }
+    catch (ex) {
+      if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
+      e.target.disabled = false; e.target.textContent = "Yes, move it"; document.getElementById("err").textContent = ex.message;
+    }
+  };
+}
+
+// ---------- done ----------
+function calLinks(b) {
+  const start = new Date(b.start), end = new Date(start.getTime() + b.duration_min * 60000);
+  const z = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const title = `${b.type} with ${b.host} — MM Tax`, details = `Reschedule or cancel: ${location.origin}${location.pathname}?reschedule=${b.cancel}`;
+  const g = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${z(start)}/${z(end)}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(b.location)}`;
+  const o = `https://outlook.live.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(title)}&startdt=${start.toISOString()}&enddt=${end.toISOString()}&body=${encodeURIComponent(details)}&location=${encodeURIComponent(b.location)}`;
+  return `<div class="cals"><a href="${g}" target="_blank" rel="noopener">+ Google Calendar</a><a href="${o}" target="_blank" rel="noopener">+ Outlook</a></div>`;
+}
+function done(b, title) {
+  S.step = "done"; steps("done"); setHero(title, "A confirmation is on its way to your inbox.");
+  const h = S.hosts.find((x) => x.name === b.host);
+  layout(`<div class="done"><div class="check">✓</div><h2>${esc(title)}</h2>
+    <div class="box">${h ? `<div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${photo(h, "sm")}<b>${esc(b.host)}</b></div>` : `<div><b>With ${esc(b.host)}</b></div>`}
+      <div class="ir">${ic("doc")}<span>${esc(b.type)} · ${b.duration_min} min</span></div><div class="ir">${ic("cal")}<span>${esc(b.when)}</span></div><div class="ir">${ic("pin")}<span>${esc(b.location)}</span></div>${b.paid ? `<div class="ir">${ic("card")}<span>Paid ${esc(b.paid)}</span></div>` : ""}</div>
+    <p style="color:var(--muted)">Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.</p>
+    ${calLinks(b)}
+    <div class="note" style="text-align:left;max-width:520px;margin:20px auto 0">Have documents for us? Upload them securely through our <a href="https://upload.mmtax.ca/">Client Portal</a>. Please don't send them by email.</div>
+    <p style="margin-top:20px"><a href="?reschedule=${encodeURIComponent(b.cancel)}">Reschedule</a> &nbsp;·&nbsp; <a href="?cancel=${encodeURIComponent(b.cancel)}">Cancel</a></p></div>`, false);
+}
+
+// ---------- cancel ----------
+async function showCancel(c) {
+  const { booking:b } = await api({ a:"booking", c });
+  steps("none"); setHero("Cancel your appointment", "");
+  if (b.status === "cancelled") return layout(`<div class="center"><h2>Already cancelled</h2><p class="lead">${esc(b.type)} — ${esc(b.when)}</p><a class="btn" style="display:inline-block;text-decoration:none" href="?">Book a new time</a></div>`, false);
+  if (b.past) return layout(`<div class="center"><h2>This appointment has passed</h2><p class="lead">${esc(b.type)} — ${esc(b.when)}</p></div>`, false);
+  layout(`<div class="center"><h2>Cancel your appointment?</h2><p style="font-size:18px;margin-top:14px"><b>${esc(b.type)}</b> with ${esc(b.host)}<br>${esc(b.when)}</p>
+    ${b.paid ? `<div class="note" style="text-align:left">You paid ${esc(b.paid)} online. Our office will contact you about a refund.</div>` : ""}
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap"><a class="btn ghost" style="text-decoration:none" href="?reschedule=${encodeURIComponent(c)}">Reschedule instead</a><button class="btn" id="yes">Yes, cancel it</button></div>
+    <div class="err" id="err"></div></div>`, false);
+  document.getElementById("yes").onclick = async (e) => {
+    e.target.disabled = true;
+    try { await api({}, { a:"cancel", c }); layout(`<div class="center"><h2>Cancelled</h2><p class="lead" style="margin-top:10px">Your appointment is cancelled, and we've emailed you a confirmation.</p><a class="btn" style="display:inline-block;text-decoration:none" href="?">Book a new time</a></div>`, false); }
+    catch (ex) { e.target.disabled = false; document.getElementById("err").textContent = ex.message; }
+  };
+}
+
+// ---------- after payment ----------
+async function showPaid(c) {
+  steps("none"); setHero("Confirming your payment", "");
+  layout(`<div class="center"><h2>Confirming your payment…</h2><p class="lead">This takes a few seconds.</p></div>`, false);
+  for (let i = 0; i < 15; i++) {
+    const j = await api({ a:"confirm_payment", c });
+    if (j.booking) { S.hosts = []; return done(j.booking, "Paid and booked!"); }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  layout(`<div class="center"><h2>Payment is still processing</h2><p class="lead">You'll get a confirmation email as soon as it goes through. If nothing arrives within an hour, please call (289) 999-2329.</p></div>`, false);
+}
+async function showUnpaid(c) {
+  const j = await api({}, { a:"abandon", c });
+  if (j.paid) return showPaid(c);
+  steps("none"); setHero("Payment cancelled", "");
+  layout(`<div class="center"><h2>Payment cancelled</h2><p class="lead">You weren't charged, and the time wasn't booked.</p><a class="btn" style="display:inline-block;text-decoration:none" href="?">Book again</a></div>`, false);
+}
+
+async function route() {
+  const p = new URLSearchParams(location.search);
+  try {
+    if (p.get("paid")) await showPaid(p.get("paid"));
+    else if (p.get("unpaid")) await showUnpaid(p.get("unpaid"));
+    else if (p.get("reschedule")) await start({ c:p.get("reschedule") });
+    else if (p.get("cancel")) await showCancel(p.get("cancel"));
+    else if (p.get("t")) await start({ t:p.get("t") });
+    else await showWebsite();
+  } catch (e) { fail(e.message); }
+}
+window.addEventListener("popstate", route);
+route();
+}
+</script>
+</body>
+</html>
