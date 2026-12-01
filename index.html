@@ -393,7 +393,7 @@ async function submit(e) {
   try {
     const j = await api({}, body);
     if (j.payment_url) { btn.textContent = "Opening secure payment…"; location.href = j.payment_url; return; }
-    done(j.booking, "You're booked!");
+    done(j.booking, "You're booked!", j.emailed !== false);
   } catch (ex) {
     if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
     btn.disabled = false; btn.textContent = label; err.textContent = ex.message;
@@ -412,7 +412,7 @@ function showMove() {
   document.getElementById("back").onclick = () => { S.time = null; renderTime(); steps("time"); };
   document.getElementById("go").onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = "Moving…";
-    try { done((await api({}, { a:"reschedule", c:S.params.c, start:S.time, host:S.pickHost })).booking, "Your appointment is moved"); }
+    try { const j = await api({}, { a:"reschedule", c:S.params.c, start:S.time, host:S.pickHost }); done(j.booking, "Your appointment is moved", j.emailed !== false); }
     catch (ex) {
       if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
       e.target.disabled = false; e.target.textContent = "Yes, move it"; document.getElementById("err").textContent = ex.message;
@@ -429,13 +429,13 @@ function calLinks(b) {
   const o = `https://outlook.live.com/calendar/0/deeplink/compose?subject=${encodeURIComponent(title)}&startdt=${start.toISOString()}&enddt=${end.toISOString()}&body=${encodeURIComponent(details)}&location=${encodeURIComponent(b.location)}`;
   return `<div class="cals"><a href="${g}" target="_blank" rel="noopener">+ Google Calendar</a><a href="${o}" target="_blank" rel="noopener">+ Outlook</a></div>`;
 }
-function done(b, title) {
-  S.step = "done"; steps("done"); setHero(title, "A confirmation is on its way to your inbox.");
+function done(b, title, emailed = true) {
+  S.step = "done"; steps("done"); setHero(title, emailed ? "A confirmation is on its way to your inbox." : "Please keep these details. We'll see you then.");
   const h = S.hosts.find((x) => x.name === b.host);
   layout(`<div class="done"><div class="check">✓</div><h2>${esc(title)}</h2>
     <div class="box">${h ? `<div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${photo(h, "sm")}<b>${esc(b.host)}</b></div>` : `<div><b>With ${esc(b.host)}</b></div>`}
       <div class="ir">${ic("doc")}<span>${esc(b.type)} · ${b.duration_min} min</span></div><div class="ir">${ic("cal")}<span>${esc(b.when)}</span></div><div class="ir">${ic("pin")}<span>${esc(b.location)}</span></div>${b.paid ? `<div class="ir">${ic("card")}<span>Paid ${esc(b.paid)}</span></div>` : ""}</div>
-    <p style="color:var(--muted)">Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.</p>
+    <p style="color:var(--muted)">${emailed ? `Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.` : `Please save this appointment with the calendar buttons below. Email confirmations aren't switched on yet.`}</p>
     ${calLinks(b)}
     <div class="note" style="text-align:left;max-width:520px;margin:20px auto 0">Have documents for us? Upload them securely through our <a href="https://upload.mmtax.ca/">Client Portal</a>. Please don't send them by email.</div>
     <p style="margin-top:20px"><a href="?reschedule=${encodeURIComponent(b.cancel)}">Reschedule</a> &nbsp;·&nbsp; <a href="?cancel=${encodeURIComponent(b.cancel)}">Cancel</a></p></div>`, false);
