@@ -152,7 +152,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<"
 const TZ = "America/Toronto";
 const LOC = { teams:"Teams", zoom:"Zoom", phone:"Phone", office:"In person" };
 const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-let token = sessionStorage.getItem("bk_admin") || "";
+// owner FM, 2026-12-01: sign in with Microsoft 365 through the CRM, like the CRM itself (no booking password).
+const CRM_URL = "https://mmtax-crm.onrender.com";
+const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+let token = store.get("bk_admin"), myName = store.get("bk_admin_name");
 let D = null, tab = "today", editing = null;
 
 function toast(msg) { const t = document.getElementById("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2500); }
@@ -162,7 +165,7 @@ const when = (iso) => fmt(iso, { weekday:"short", month:"short", day:"numeric", 
 async function api(a, body) {
   const r = await fetch(API + "?a=" + a, { method:body ? "POST" : "GET", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({ error:"Can't reach the booking service." }));
-  if (r.status === 401 && a !== "login") { token = ""; sessionStorage.removeItem("bk_admin"); showLogin(j.error); throw new Error(j.error); }
+  if (r.status === 401 && a !== "sso") { token = ""; store.set("bk_admin", ""); showLogin(); throw new Error(j.error); }
   if (!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
   return j;
 }
@@ -170,13 +173,23 @@ async function act(fn, okMsg) { try { await fn(); if (okMsg) toast(okMsg); await
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Link copied"); } catch { prompt("Copy this link:", text); } }
 
 function showLogin(msg) {
-  root.innerHTML = `<div class="card" id="login"><div class="brand" style="padding:0;margin-bottom:14px"><img src="${LOGO}" alt="MMTAX"><span class="brandtext"><strong>MMTAX</strong><span>Booking admin</span></span></div><form id="lf"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" autofocus>
-    <button class="btn">Sign in</button><p class="err">${esc(msg || "")}</p></form></div>`;
-  document.getElementById("lf").onsubmit = async (e) => {
-    e.preventDefault();
-    try { const j = await api("login", { a:"login", password:document.getElementById("pw").value }); token = j.token; sessionStorage.setItem("bk_admin", token); await refresh(); }
-    catch (ex) { showLogin(ex.message); }
-  };
+  // The same sign-in card as the CRM: logo, title, one Microsoft button.
+  const back = location.origin + location.pathname;
+  root.innerHTML = `<div class="card" id="login"><img src="${LOGO}" alt="MMTAX" style="height:80px;display:block;margin-bottom:12px">
+    <h1 style="margin:0 0 6px">MMTAX Booking</h1><p class="muted" style="margin:0 0 14px">Sign in with your MMTAX Microsoft account.</p>
+    ${msg ? `<div class="banner b-warn" style="margin:0 0 14px">${esc(msg)}</div>` : ""}
+    <a class="btn" style="width:100%;justify-content:center" href="${CRM_URL}/booking/sign-in?return=${encodeURIComponent(back)}">Sign in with Microsoft</a>
+    <p class="muted small" style="margin:14px 0 0">You sign in through the MMTAX CRM. Only people on the CRM's staff list can open this page.</p></div>`;
+}
+
+/** Back from the CRM with a one-time code (#sso=…, or #sso_error=… when the CRM said no). */
+async function finishSignIn() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.has("sso") && !h.has("sso_error")) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (h.get("sso_error")) { showLogin(h.get("sso_error")); throw new Error("signin"); }
+  try { const j = await api("sso", { code:h.get("sso") }); token = j.token; myName = j.name; store.set("bk_admin", token); store.set("bk_admin_name", myName); }
+  catch (e) { showLogin(e.message); throw e; }
 }
 
 async function refresh() {
@@ -200,11 +213,11 @@ function render() {
     <nav class="sidenav">${groups.map(([g, items]) => `<div class="navgroup"><div class="navtitle">${g}</div>${items.map(([k, l, n]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${navIcon(k)}${l}${n ? `<span class="count">${n}</span>` : ""}</button>`).join("")}</div>`).join("")}
       <div class="navgroup"><div class="navtitle">Links</div><a href="${BOOK_URL}" target="_blank">${navIcon("links").replace(ICONS.links, '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}Booking page ↗</a></div></nav>
     <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
-    <div class="me"><span class="who-i">MM</span><span class="mename">MMTAX team<span class="muted small">${D.admin_open ? "Test mode" : "Signed in"}</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
-    <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${D.admin_open ? `<div class="banner b-warn"><b>Test mode — no password.</b> Anyone who finds this page can open it. Set BOOKING_ADMIN_PASSWORD in Supabase before going live, and this page will ask for it.</div>` : ""}${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.zoom_connected || !D.texts_connected ? `<div class="banner b-info"><b>Not connected yet:</b> ${[!D.zoom_connected && "Zoom (Zoom meetings)", !D.texts_connected && "RingCentral (text reminders)"].filter(Boolean).join(" · ")}. They switch on by themselves once their keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
+    <div class="me"><span class="who-i">${esc((myName || "MMTAX").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="mename">${esc(myName || "MMTAX team")}<span class="muted small">Signed in</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
+    <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.zoom_connected || !D.texts_connected ? `<div class="banner b-info"><b>Not connected yet:</b> ${[!D.zoom_connected && "Zoom (Zoom meetings)", !D.texts_connected && "RingCentral (text reminders)"].filter(Boolean).join(" · ")}. They switch on by themselves once their keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
     ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView })[tab]()}</main></div>`;
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; render(); });
-  document.getElementById("out").onclick = (e) => { e.preventDefault(); token = ""; sessionStorage.removeItem("bk_admin"); showLogin(); };
+  document.getElementById("out").onclick = async (e) => { e.preventDefault(); try { await api("logout", {}); } catch {} token = ""; store.set("bk_admin", ""); store.set("bk_admin_name", ""); showLogin(); };
   document.getElementById("theme").onclick = () => { const d = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = d; try { localStorage.setItem("bk_theme", d); } catch {} render(); };
   root.querySelector("[data-home]").onclick = (e) => { e.preventDefault(); tab = "today"; editing = null; editingHost = null; render(); };
   ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks })[tab]();
@@ -675,7 +688,7 @@ function bindLinks() {
   root.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = () => { if (confirm("Cancel this link? The client won't be able to use it.")) act(() => api("revoke_link", { token:b.dataset.revoke }), "Link cancelled"); });
 }
 
-refresh().catch(() => {});
+(async () => { await finishSignIn(); if (!token) return showLogin(); await refresh(); })().catch(() => {});
 </script>
 </body>
 </html>
