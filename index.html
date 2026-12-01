@@ -52,7 +52,11 @@
   .svc .meta { color:var(--muted); font-size:12.5px; }
   .svc .go { grid-row:1 / span 2; grid-column:2; align-self:center; background:var(--accent); color:var(--accent-fg); padding:7px 12px; border-radius:9px; font-weight:500; font-size:13px; }
 
-  .people { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
+  /* owner, 2026-12-01: "Anyone available" is a full-width bar; the team sits two per row under it */
+  .people { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .person.any { grid-column:1 / -1; flex-direction:row; justify-content:center; gap:12px; padding:14px 16px; text-align:left; }
+  .person.any .ph { width:40px; height:40px; font-size:20px; margin:0; }
+  .person.any .anytxt { display:flex; flex-direction:column; }
   .person { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px 10px 14px; text-align:center; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
   .person:hover { border-color:var(--accent); background:var(--sunk); }
   .person.on { border-color:var(--accent); background:var(--accent-soft); }
@@ -267,7 +271,7 @@ function showHosts() {
   S.step = "host"; steps("host");
   layout(`${S.anyLink ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
     <h2>Who would you like to meet?</h2><p class="lead">Pick an accountant, or choose “Anyone available” to see the most times.</p>
-    <div class="people"><button class="person any ${S.host === "any" ? "on" : ""}" data-h="any"><span class="ph">★</span><b>Anyone available</b><span class="t">Earliest times</span></button>
+    <div class="people"><button class="person any ${S.host === "any" ? "on" : ""}" data-h="any"><span class="ph">★</span><span class="anytxt"><b>Anyone available</b><span class="t">Earliest times</span></span></button>
     ${S.hosts.map((h) => `<button class="person ${S.host === String(h.id) ? "on" : ""}" data-h="${h.id}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`).join("")}</div>`);
   const b = document.getElementById("back"); if (b) b.onclick = () => showServices();
   main.querySelectorAll("[data-h]").forEach((x) => x.onclick = () => { S.host = x.dataset.h; S.slots = {}; S.loaded.clear(); S.day = null; showTime(); });
