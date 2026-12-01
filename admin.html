@@ -28,7 +28,7 @@
   .err { color:var(--bad); } .ok { color:var(--good); }
 
   /* frame: menu on the left, like the CRM */
-  .shell { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100vh; }
+  .shell { display:grid; grid-template-columns:220px minmax(0,1fr); min-height:100vh; background:linear-gradient(90deg, var(--surface) 0 219px, var(--line) 219px 220px, transparent 220px); }
   .side { background:var(--surface); border-right:1px solid var(--line); display:flex; flex-direction:column; gap:14px; padding:16px 12px; position:sticky; top:0; height:100vh; overflow-y:auto; }
   .brand { display:flex; align-items:center; gap:10px; color:var(--fg); padding:0 6px; } .brand:hover { text-decoration:none; }
   .brand img { flex:none; height:46px; width:auto; }
@@ -84,7 +84,7 @@
   .pill { display:inline-block; font-size:11px; padding:2px 8px; border-radius:999px; white-space:nowrap; font-weight:500; }
   .p-ok { background:var(--good-bg); color:var(--good); } .p-off { background:var(--sunk); color:var(--muted); } .p-warn { background:var(--warn-bg); color:var(--warn); }
   .p-err { background:var(--bad-bg); color:var(--bad); } .p-blue { background:var(--c1-bg); color:var(--c1); }
-  .banner { border-radius:8px; padding:10px 14px; background:var(--warn-bg); color:var(--warn); }
+  .banner { border-radius:8px; padding:10px 14px; background:var(--warn-bg); color:var(--warn); } .banner.b-info { background:var(--accent-soft); color:var(--fg); }
   #login { max-width:420px; margin:12vh auto; } #login img { height:46px; } #login input { width:100%; margin:6px 0 12px; }
   .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:9px; display:none; z-index:9; }
 
@@ -117,7 +117,7 @@
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; } .legend span { display:inline-flex; gap:6px; align-items:center; } .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
 
   @media (max-width:900px) {
-    .shell { grid-template-columns:minmax(0,1fr); }
+    .shell { grid-template-columns:minmax(0,1fr); background:none; }
     .side { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:12px 16px; gap:10px; }
     .brand img { height:36px; }
     .sidenav { flex-direction:row; flex-wrap:wrap; gap:6px 16px; } .navgroup { flex-direction:row; flex-wrap:wrap; align-items:center; gap:2px 4px; }
@@ -150,7 +150,7 @@ try { if (localStorage.getItem("bk_theme") === "dark") document.documentElement.
 const root = document.getElementById("root");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const TZ = "America/Toronto";
-const LOC = { teams:"Teams", phone:"Phone", office:"In person" };
+const LOC = { teams:"Teams", zoom:"Zoom", phone:"Phone", office:"In person" };
 const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 let token = sessionStorage.getItem("bk_admin") || "";
 let D = null, tab = "today", editing = null;
@@ -201,7 +201,7 @@ function render() {
       <div class="navgroup"><div class="navtitle">Links</div><a href="${BOOK_URL}" target="_blank">${navIcon("links").replace(ICONS.links, '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}Booking page ↗</a></div></nav>
     <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
     <div class="me"><span class="who-i">MM</span><span class="mename">MMTAX team<span class="muted small">${D.admin_open ? "Test mode" : "Signed in"}</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
-    <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${D.admin_open ? `<div class="banner b-warn"><b>Test mode — no password.</b> Anyone who finds this page can open it. Set BOOKING_ADMIN_PASSWORD in Supabase before going live, and this page will ask for it.</div>` : ""}${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
+    <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${D.admin_open ? `<div class="banner b-warn"><b>Test mode — no password.</b> Anyone who finds this page can open it. Set BOOKING_ADMIN_PASSWORD in Supabase before going live, and this page will ask for it.</div>` : ""}${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.zoom_connected || !D.texts_connected ? `<div class="banner b-info"><b>Not connected yet:</b> ${[!D.zoom_connected && "Zoom (Zoom meetings)", !D.texts_connected && "RingCentral (text reminders)"].filter(Boolean).join(" · ")}. They switch on by themselves once their keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
     ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView })[tab]()}</main></div>`;
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; render(); });
   document.getElementById("out").onclick = (e) => { e.preventDefault(); token = ""; sessionStorage.removeItem("bk_admin"); showLogin(); };
@@ -300,7 +300,7 @@ function bookingsView() {
       ${openNote === b.id ? `<div style="margin-top:6px"><textarea id="note_${b.id}" style="min-height:60px">${esc(b.staff_note || "")}</textarea><div class="row" style="margin-top:4px"><button class="btn sm" data-savenote="${b.id}">Save note</button><button class="btn sec sm" data-closenote="1">Close</button></div></div>`
         : b.staff_note ? `<div class="small" style="margin-top:4px;background:#fffbeb;padding:4px 8px;border-radius:6px">📝 ${esc(b.staff_note)}</div>` : ""}</td>
     <td><span class="who">${avatar(D.hosts.find((x) => x.id === b.host_id))}<b>${esc(b.host_name)}</b></span></td>
-    <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</td>
+    <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.sms_ok ? ` <span class="pill p-blue" title="Gets text reminders">Texts</span>` : ""}</td>
     <td>${b.status === "cancelled" ? `<span class="pill p-off">Cancelled${b.cancelled_by ? " by " + esc(b.cancelled_by) : ""}</span>` : b.status === "pending_payment" ? "" : `<span class="pill p-ok">Booked</span>`}
       ${pay(b) ? `<div style="margin-top:4px">${pay(b)}</div>` : ""}
       ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended</span>` : b.attendance === "no_show" ? `<span class="pill p-err">No-show</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
@@ -339,23 +339,23 @@ function eventsView() {
     const n = (k, l, hint) => `<div><label>${l}</label><input type="number" min="0" id="f_${k}" value="${t[k]}">${hint ? `<div class="small muted">${hint}</div>` : ""}</div>`;
     return `<div class="card">${returnHost ? `<div class="crumb"><button class="link-btn namelink" id="crumbBack">‹ Back to ${esc(hostName(returnHost))}</button></div>` : ""}<h2>${t.id ? "Edit event type" : "New event type"}</h2>
       <div class="grid"><div><label>Name</label><input id="f_name" value="${esc(t.name)}" placeholder="e.g. Corporate year-end review"></div>
-      <div><label>Link name</label><input id="f_slug" value="${esc(t.slug)}" placeholder="made from the name"><div class="small muted">${BOOK_URL}?type=…</div></div>
+      <div><label>Link name</label><input id="f_slug" value="${esc(t.slug)}" placeholder="made from the name"><div class="small muted">Short code for this event (letters and dashes)</div></div>
       ${n("duration_min","Length (minutes)")}${n("increment_min","Start times every (minutes)","e.g. 30 → 10:00, 10:30…")}
       ${n("buffer_min","Break before/after (minutes)")}${n("min_notice_hours","Minimum notice (hours)")}
       ${n("max_days_ahead","Bookable up to (days ahead)")}${n("sort","Order on the page")}
-      <div><label>Client answer</label><input id="f_client_answer" value="${esc(t.client_answer || "")}" placeholder="e.g. Corporate tax"><div class="small muted">What the client taps on “What can we help you with?”. Empty = the event name.</div></div>
+      <div style="display:none"><label>Client answer</label><input id="f_client_answer" value="${esc(t.client_answer || "")}" placeholder="e.g. Corporate tax"><div class="small muted">What the client taps on “What can we help you with?”. Empty = the event name.</div></div>
       <div><label>Price (CAD)</label><input type="number" min="0" step="0.01" id="f_price" value="${((t.price_cents || 0) / 100) || ""}" placeholder="0 = free"><div class="small muted">${D.payments_connected ? "Clients pay by card when they book." : "Card payments need Stripe connected first."}</div></div></div>
       <h3>Where can the client choose to meet?</h3>
-      <div class="chk">${Object.entries(LOC).map(([k,l]) => `<label><input type="checkbox" class="f_loc" value="${k}" ${t.locations.includes(k)?"checked":""}> ${l}${k==="office" ? ` <span class="muted small">(${esc(D.settings.office_address)})</span>` : ""}</label>`).join("")}</div>
+      <div class="chk">${Object.entries(LOC).map(([k,l]) => `<label><input type="checkbox" class="f_loc" value="${k}" ${t.locations.includes(k)?"checked":""}> ${l}${k==="office" ? ` <span class="muted small">(${esc(D.settings.office_address)})</span>` : ""}${k==="zoom" && !D.zoom_connected ? ` <span class="muted small">(clients see it once Zoom is connected)</span>` : ""}</label>`).join("")}</div>
       <h3>Who takes this appointment?</h3>
       <div class="chk">${D.hosts.filter((h) => h.active || t.host_ids.includes(h.id)).map((h) => `<label><input type="checkbox" class="f_host" value="${h.id}" ${t.host_ids.includes(h.id)?"checked":""}> ${esc(h.name)}</label>`).join("")}</div>
       <p class="small muted">Clients can pick one of these people, or “Anyone available”.</p>
       <h3>Description</h3><textarea id="f_description" placeholder="Shown to clients (optional)">${esc(t.description)}</textarea>
       <h3>Visibility</h3>
-      <div class="chk"><label><input type="checkbox" id="f_is_public" ${t.is_public?"checked":""}> Offer on “Any service” links you send</label>
+      <div class="chk"><label style="display:none"><input type="checkbox" id="f_is_public" ${t.is_public?"checked":""}> Offer on “Any service” links you send</label>
         <label><input type="checkbox" id="f_on_website" ${t.on_website?"checked":""}> Bookable on the website without a link <span class="muted small">(only when it has a price)</span></label>
       <label><input type="checkbox" id="f_active" ${t.active?"checked":""}> Active (can be booked)</label></div>
-      <p class="small muted">Untick “Show on the public booking page” to make this a <b>one-time-links-only</b> event: clients can only book it with a personal link you send (for example in a mass email).</p>
+      <p class="small muted">You choose the event when you make a link, so clients only see the event you sent. Tick “Bookable on the website” only for paid events.</p>
       <div class="row" style="margin-top:16px"><button class="btn" id="save">Save</button><button class="btn sec" id="cancelEdit">Back</button>
       ${t.id ? `<button class="btn danger" id="del" style="margin-left:auto">Delete</button>` : ""}</div><p class="err" id="ferr"></p></div>`;
   }
@@ -364,7 +364,7 @@ function eventsView() {
     ${D.types.map((t) => `<tr><td><b>${esc(t.name)}</b>${t.description ? `<div class="small muted">${esc(t.description)}</div>` : ""}</td><td>${t.duration_min} min${t.price_cents ? `<div class="small">${esc(moneyF(t.price_cents, t.currency))}</div>` : ""}</td>
       <td class="small">${t.host_ids.map((i) => esc(hostName(i).split(" ")[0])).join(", ") || `<span class="err">nobody</span>`}</td>
       <td>${t.locations.map((l) => LOC[l]).join(", ")}</td>
-      <td>${t.active ? (t.is_public ? `<span class="pill p-ok">In the client menu</span>` : `<span class="pill p-blue">Its own links only</span>`) + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
+      <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
       <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" title="Makes a link that works for one booking, and copies it">One-time link</button><button class="btn sec sm" data-mklinks="${t.id}">Mass email</button>` : ""}</td>
       <td><button class="btn sec sm" data-edit="${t.id}">Edit</button></td></tr>`).join("")}</table>
     <p class="small muted" style="margin-top:12px"><b>One-time link</b> makes a new link and copies it. The client can book by time or by accountant, and the link stops working after one booking.</p></div>`;
@@ -471,7 +471,7 @@ function teamView() {
         return `<tr><td><button class="namelink" data-medit="${t.id}">${esc(t.name)}</button></td>
         <td>${solo ? `<span class="pill p-blue">Only ${first}</span>` : `<span class="pill p-ok">Team</span> <span class="small muted">with ${with_}</span>`}</td>
         <td>${t.duration_min} min</td>
-        <td>${t.active ? (t.is_public ? `<span class="pill p-ok">In the client menu</span>` : `<span class="pill p-blue">Its own links only</span>`) + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
+        <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
         <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}` : ""}
           <button class="btn sec sm" data-medit="${t.id}">Edit</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
       ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
@@ -499,8 +499,8 @@ function teamView() {
       <td class="small">${esc(hoursSummary(h.weekly_hours))}</td>
       <td class="small">${D.types.filter((t) => t.host_ids.includes(h.id)).map((t) => esc(t.name)).join(", ") || "—"}</td>
       <td>${h.upcoming}</td>
-      <td class="row">${h.active ? `<button class="btn sec sm" data-otl="any" data-host="${h.id}" title="Makes a link that works for one booking with ${esc(h.name)}, and copies it">One-time link</button>` : ""}<button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
-    <p class="small muted" style="margin-top:12px">Click a name to open that person's page: their events, hours and days off. “One-time link” makes a link for one booking with that person; the client picks the service. Every link works once.</p></div>`;
+      <td class="row"><button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
+    <p class="small muted" style="margin-top:12px">Click a name to open that person's page: their events, hours and days off. Open a person to make a one-time link for one of their events. Every link works once.</p></div>`;
 }
 function bindTeam() {
   if (!editingHost) {
@@ -574,9 +574,9 @@ function parseList(text) {
 }
 function linksView() {
   const active = D.types.filter((t) => t.active);
-  const sel = linkEvent || "any";
+  const sel = linkEvent || (active[0] || {}).id; // owner, 2026-12-01: staff pick the type; no "client picks" links
   const people = `<option value="">Anyone on the team</option>` + D.hosts.filter((h) => h.active).map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join("");
-  const opts = `<option value="any" ${sel==="any"?"selected":""}>Any service — the client picks</option>` + active.map((t) => `<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)} (${t.duration_min} min)${t.is_public ? "" : " — its own links only"}</option>`).join("");
+  const opts = active.map((t) => `<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)} (${t.duration_min} min)${t.price_cents ? " · " + moneyF(t.price_cents, t.currency) : ""}</option>`).join("");
   const typeName = (id) => id == null ? "Any service" : D.types.find((t) => t.id === id)?.name || "";
   const status = (l) => l.used_at ? `<span class="pill p-ok">Booked${l.booked_for ? " · " + esc(when(l.booked_for)) : ""}</span>` : l.revoked_at ? `<span class="pill p-off">Cancelled</span>`
     : (l.expires_at && new Date(l.expires_at) < Date.now()) ? `<span class="pill p-off">Expired</span>` : `<span class="pill p-blue">Not booked yet</span>`;

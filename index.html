@@ -92,7 +92,8 @@
   .locs { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:8px; }
   .locs label { margin:0; font-size:14px; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; gap:9px; align-items:flex-start; }
   .locs label:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
-  .locs input { width:auto; margin-top:3px; accent-color:var(--accent); }
+  .locs input { width:16px; height:16px; flex:none; margin-top:3px; accent-color:var(--accent); }
+  .smsbox { display:flex; gap:8px; align-items:flex-start; font-size:13px; color:var(--fg); margin:8px 0 0; } .smsbox input { width:16px; height:16px; flex:none; margin-top:1px; accent-color:var(--accent); }
   .btn { display:inline-flex; align-items:center; gap:6px; background:var(--accent); color:var(--accent-fg); border:1px solid var(--accent); border-radius:9px; padding:9px 16px; font-weight:500; cursor:pointer; margin-top:18px; }
   .btn:hover { filter:brightness(.95); text-decoration:none; }
   .btn:disabled { opacity:.5; cursor:wait; }
@@ -155,7 +156,7 @@ const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-publi
 
 const main = document.getElementById("main");
 const q = new URLSearchParams(location.search);
-const LOC = { teams:["Microsoft Teams","Video call, link sent by email"], phone:["Phone call","We call you"], office:["In person","At our Oakville office"] };
+const LOC = { teams:["Microsoft Teams","Video call, link sent by email"], zoom:["Zoom","Video call, link sent by email"], phone:["Phone call","We call you"], office:["In person","At our Oakville office"] };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const money = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
 let TZ = "America/Toronto";
@@ -245,7 +246,7 @@ async function start(params) {
   const j = await api({ a:"type", ...params });
   if (j.used) return showUsed(j.booking);
   if (j.choose) { S.anyLink = true; S.linkT = params.t; S.choices = j.services; S.prefill = j.prefill; return showServices(); }
-  S.type = j.type; S.office = j.office_address; TZ = j.timezone; S.prefill = j.prefill; S.hosts = j.hosts || [];
+  S.type = j.type; S.texts = !!j.texts; S.office = j.office_address; TZ = j.timezone; S.prefill = j.prefill; S.hosts = j.hosts || [];
   if (params.c) {
     S.mode = "reschedule"; S.booking = j.booking;
     if (j.booking.status !== "booked") return fail("This appointment is cancelled, so it can't be moved. You can book a new time instead.");
@@ -362,6 +363,7 @@ function showForm(error) {
       <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
       <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
       <label for="phone">Phone <span id="phonereq" style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="phone" type="tel" autocomplete="tel" style="max-width:320px">
+      ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me reminders at this number <span style="color:var(--muted)">(24 hours and 1 hour before)</span></span></label>` : ""}
       <label>How would you like to meet? *</label><div class="locs">${locs}</div>
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
       <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -370,8 +372,9 @@ function showForm(error) {
       <button class="btn" id="go">${t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
     </form>`);
   if (S.prefill) { if (S.prefill.name) document.getElementById("name").value = S.prefill.name; if (S.prefill.email) document.getElementById("email").value = S.prefill.email; }
-  const pr = () => document.getElementById("phonereq").textContent = document.querySelector("[name=loc]:checked").value === "phone" ? "*" : "(optional)";
-  main.querySelectorAll("[name=loc]").forEach((r) => r.onchange = pr); pr();
+  const sms = () => !!document.getElementById("sms_ok")?.checked;
+  const pr = () => document.getElementById("phonereq").textContent = document.querySelector("[name=loc]:checked").value === "phone" || sms() ? "*" : "(optional)";
+  main.querySelectorAll("[name=loc]").forEach((r) => r.onchange = pr); document.getElementById("sms_ok")?.addEventListener("change", pr); pr();
   document.getElementById("back").onclick = () => { S.time = null; S.pickHost = "any"; renderTime(); steps("time"); };
   document.getElementById("f").onsubmit = submit;
   S.shownAt = Date.now();
@@ -381,10 +384,11 @@ async function submit(e) {
   const v = (id) => document.getElementById(id).value.trim();
   const err = document.getElementById("err"), btn = document.getElementById("go");
   const body = { a:"book", ...S.params, start:S.time, host:S.pickHost, name:v("name"), email:v("email"), phone:v("phone"), details:v("details"), website:v("website"),
-    location:document.querySelector("[name=loc]:checked").value, ft:Date.now() - S.shownAt };
+    location:document.querySelector("[name=loc]:checked").value, sms_ok:!!document.getElementById("sms_ok")?.checked, ft:Date.now() - S.shownAt };
   if (body.name.length < 2) return err.textContent = "Please enter your full name.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
   if (body.location === "phone" && body.phone.replace(/\D/g, "").length < 10) return err.textContent = "Please enter a phone number so we can call you.";
+  if (body.sms_ok && body.phone.replace(/\D/g, "").length < 10) return err.textContent = "Please enter your mobile number for text reminders, or untick the box.";
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
   try {
     const j = await api({}, body);
