@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMTAX Booking · Sign in</title>
+<!-- The Outlook button's sign-in window (owner FM, 2026-12-02): goes through the CRM's Microsoft sign-in, then hands the
+     booking session back to the panel. -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>body { margin:0; font:14px/1.5 'Inter', system-ui, 'Segoe UI', sans-serif; color:#1a2420; display:grid; place-items:center; min-height:100vh; background:#f6f7f6; }</style>
+</head>
+<body>
+<div id="msg">Signing you in…</div>
+<script>
+const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
+const CRM = "https://mmtax-crm.onrender.com";
+function send(obj) {
+  const s = JSON.stringify(obj);
+  try { if (window.Office && Office.context && Office.context.ui && Office.context.ui.messageParent) return Office.context.ui.messageParent(s); } catch {}
+  if (window.opener) { window.opener.postMessage(s, location.origin); window.close(); }
+  else document.getElementById("msg").textContent = obj.error || "Signed in. You can close this window.";
+}
+async function go() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("sso_error")) return send({ error:h.get("sso_error") });
+  if (h.get("sso")) {
+    try {
+      const r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify({ a:"sso", code:h.get("sso") }) });
+      const j = await r.json();
+      return send(r.ok ? { token:j.token, name:j.name } : { error:j.error || "Sign-in did not finish." });
+    } catch { return send({ error:"Sign-in did not finish. Please try again." }); }
+  }
+  location.href = CRM + "/booking/sign-in?return=" + encodeURIComponent(location.origin + location.pathname);
+}
+if (window.Office) Office.onReady(go); else go();
+</script>
+</body>
+</html>

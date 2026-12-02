@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- MMTAX Booking button for Outlook (owner FM, 2026-12-02). Upload in Microsoft 365 admin center > Settings >
+     Integrated apps > Upload custom apps. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
+           xsi:type="MailApp">
+  <Id>36632bf6-c09d-41aa-82e9-9f0c2941aa35</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>MMTAX Inc.</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="MMTAX Booking"/>
+  <Description DefaultValue="Add a one-time MMTAX booking link to an email and see a client's appointments."/>
+  <IconUrl DefaultValue="https://booking.mmtax.ca/outlook/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://booking.mmtax.ca/outlook/icon-128.png"/>
+  <SupportUrl DefaultValue="https://booking.mmtax.ca/"/>
+  <AppDomains>
+    <AppDomain>https://booking.mmtax.ca</AppDomain>
+    <AppDomain>https://mmtax-crm.onrender.com</AppDomain>
+    <AppDomain>https://login.microsoftonline.com</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Mailbox"/>
+  </Hosts>
+  <Requirements>
+    <Sets>
+      <Set Name="Mailbox" MinVersion="1.3"/>
+    </Sets>
+  </Requirements>
+  <FormSettings>
+    <Form xsi:type="ItemRead">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://booking.mmtax.ca/outlook/panel.html"/>
+        <RequestedHeight>450</RequestedHeight>
+      </DesktopSettings>
+    </Form>
+    <Form xsi:type="ItemEdit">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://booking.mmtax.ca/outlook/panel.html"/>
+      </DesktopSettings>
+    </Form>
+  </FormSettings>
+  <Permissions>ReadWriteItem</Permissions>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  </Rule>
+  <DisableEntityHighlighting>false</DisableEntityHighlighting>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Requirements>
+      <bt:Sets DefaultMinVersion="1.3">
+        <bt:Set Name="Mailbox"/>
+      </bt:Sets>
+    </Requirements>
+    <Hosts>
+      <Host xsi:type="MailHost">
+        <DesktopFormFactor>
+          <ExtensionPoint xsi:type="MessageComposeCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="mmtaxComposeGroup">
+                <Label resid="GroupLabel"/>
+                <Control xsi:type="Button" id="mmtaxComposeButton">
+                  <Label resid="ButtonLabel"/>
+                  <Supertip>
+                    <Title resid="ButtonLabel"/>
+                    <Description resid="ComposeTip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon16"/>
+                    <bt:Image size="32" resid="Icon32"/>
+                    <bt:Image size="80" resid="Icon80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="PanelUrl"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+          <ExtensionPoint xsi:type="MessageReadCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="mmtaxReadGroup">
+                <Label resid="GroupLabel"/>
+                <Control xsi:type="Button" id="mmtaxReadButton">
+                  <Label resid="ButtonLabel"/>
+                  <Supertip>
+                    <Title resid="ButtonLabel"/>
+                    <Description resid="ReadTip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon16"/>
+                    <bt:Image size="32" resid="Icon32"/>
+                    <bt:Image size="80" resid="Icon80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <SourceLocation resid="PanelUrl"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon16" DefaultValue="https://booking.mmtax.ca/outlook/icon-16.png"/>
+        <bt:Image id="Icon32" DefaultValue="https://booking.mmtax.ca/outlook/icon-32.png"/>
+        <bt:Image id="Icon80" DefaultValue="https://booking.mmtax.ca/outlook/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="PanelUrl" DefaultValue="https://booking.mmtax.ca/outlook/panel.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GroupLabel" DefaultValue="MMTAX"/>
+        <bt:String id="ButtonLabel" DefaultValue="MMTAX Booking"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="ComposeTip" DefaultValue="Add a one-time booking link to this email."/>
+        <bt:String id="ReadTip" DefaultValue="See this person's appointments, or reply with a booking link."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

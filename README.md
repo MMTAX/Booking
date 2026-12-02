@@ -7,3 +7,8 @@ Static pages for https://booking.mmtax.ca, published with GitHub Pages.
 
 The pages hold no secrets and no client data. They call the booking app's Supabase Edge Functions
 (`booking-public`, `booking-admin`). The booking app is separate from the CRM and from Payroll Centre.
+
+## Outlook button (owner FM, 2026-12-02)
+`outlook/` holds the "MMTAX Booking" Outlook add-in: `panel.html` (add a one-time link to an email, see a person's
+appointments), `signin.html` (Microsoft sign-in through the CRM), icons, and `manifest.xml`, which an admin uploads in
+Microsoft 365 admin center > Settings > Integrated apps > Upload custom apps.
