@@ -35,6 +35,13 @@
   .hero p { margin:10px 0 0; font-size:17px; color:#fff; opacity:.95; }
   .hero p:empty { display:none; }
   @media (max-width:640px) { .hero .in { padding:24px 16px 20px; } .hero h1 { font-size:24px; } .hero p { font-size:15px; } }
+  /* Website version (owner FM, 2026-12-02: in the Book Now page of mmtax.ca, in place of Calendly, without changing the
+     website's design): ?embed=1 or opened inside another page. Only the booking box: no banner, steps or footer. */
+  html.embed body { background:var(--surface); }
+  html.embed .hero, html.embed .steps, html.embed footer, html.embed .help { display:none; }
+  html.embed main { margin:0 auto; padding:8px 18px 18px; grid-template-columns:minmax(0,1fr); }
+  html.embed aside { position:static; order:2; }
+  html.embed .panel { border:0; box-shadow:none; padding:14px 0 0; }
 
   .steps { max-width:1160px; margin:14px auto 0; padding:0 20px; display:flex; gap:8px; list-style:none; flex-wrap:wrap; }
   .steps li { display:inline-flex; align-items:center; gap:7px; padding:5px 12px 5px 6px; border:1px solid var(--line); background:var(--surface); border-radius:999px; font-weight:500; color:var(--muted); font-size:13px; }
@@ -160,6 +167,15 @@ const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-publi
 
 const main = document.getElementById("main");
 const q = new URLSearchParams(location.search);
+// Website version (owner FM, 2026-12-02): links leave the box for the full window, and the box tells the website its height.
+let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+const EMBED = q.get("embed") === "1" || framed;
+if (EMBED) {
+  document.documentElement.classList.add("embed");
+  const base = document.createElement("base"); base.target = "_top"; document.head.appendChild(base);
+  const tell = () => { try { parent.postMessage({ mmtaxBookingHeight: Math.ceil(document.body.getBoundingClientRect().height) + 2 }, "*"); } catch {} };
+  new ResizeObserver(tell).observe(document.body); addEventListener("load", tell);
+}
 const LOC = { teams:["Microsoft Teams","Video call, link sent by email"], zoom:["Zoom","Video call, link sent by email"], phone:["Phone call","We call you"], office:["In person","At our Oakville office"] };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const money = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
@@ -396,7 +412,15 @@ async function submit(e) {
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
   try {
     const j = await api({}, body);
-    if (j.payment_url) { btn.textContent = "Opening secure payment…"; location.href = j.payment_url; return; }
+    if (j.payment_url) {
+      btn.textContent = "Opening secure payment…";
+      if (!EMBED) { location.href = j.payment_url; return; }
+      // Card payment can't open inside the website's page: open it in the full window, with a button if the browser holds it back.
+      try { window.top.location.href = j.payment_url; } catch {}
+      main.innerHTML = `<div class="panel center"><h2>Secure payment</h2><p class="lead">Your time is held for 30 minutes. Pay by card to confirm it.</p>
+        <a class="btn" href="${esc(j.payment_url)}" target="_top">Continue to secure payment</a></div>`;
+      return;
+    }
     done(j.booking, "You're booked!", j.emailed !== false);
   } catch (ex) {
     if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
