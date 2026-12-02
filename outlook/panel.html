@@ -39,7 +39,7 @@
 <div class="wrap" id="root"><div class="card muted">Loading…</div></div>
 <script>
 const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
-const PAGE = "https://booking.mmtax.ca/";
+const CRM_LINK = "https://mmtax-crm.onrender.com/api/booking/link"; // links go through the CRM (owner FM, 2026-12-02)
 const LOGO = "https://mmtax-crm.onrender.com/logo.png";
 const TZ = "America/Toronto";
 const root = document.getElementById("root");
@@ -167,33 +167,44 @@ async function loadBookings(email) {
   } catch (e) { box.textContent = e.message; }
 }
 
-async function makeLink(p) {
+async function makeLink(p, clientId) {
   const res = document.getElementById("res"), go = document.getElementById("go");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || "")) { res.innerHTML = `<div class="msg err">Add the client's email first.</div>`; return; }
   const t = OPTS.types.find((x) => x.id === +document.getElementById("svc").value);
-  const hostId = document.getElementById("host").value, len = +document.getElementById("len").value || null, days = +document.getElementById("exp").value;
+  const hostId = +document.getElementById("host").value || null, len = +document.getElementById("len").value || null, days = +document.getElementById("exp").value;
   go.disabled = true; go.textContent = "Making the link…";
   try {
-    const j = await api("create_link", { event_type_id:t.id, host_id:hostId || null, label:p.name || p.email, email:p.email, duration_min:len, expires_days:days });
-    const url = PAGE + "?t=" + encodeURIComponent(j.token);
+    // The CRM makes the link: it finds the client by email, ties the link to them and labels their files.
+    const r = await fetch(CRM_LINK, { method:"POST", headers:{ "content-type":"application/json", authorization:"Bearer " + token },
+      body:JSON.stringify({ email:p.email, name:p.name, clientId:clientId || null, service:t.id, host:hostId, length:len, expires:days }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401) { token = ""; store.set("bk_admin", ""); return showSignIn(j.error); }
+    if (!r.ok) throw new Error(j.error || "Something went wrong.");
+    if (j.choose) {
+      res.innerHTML = `<div class="msg info">More than one client in the CRM has this email. Which one is it?</div>
+        <label>Client<select id="pick">${j.choose.map((c) => `<option value="${c.id}">${esc(c.name)} (${c.kind === "company" ? "Corporate" : "Personal"})</option>`).join("")}</select></label>
+        <button class="btn" id="pickgo">Use this client</button>`;
+      document.getElementById("pickgo").onclick = () => makeLink(p, +document.getElementById("pick").value);
+      return;
+    }
     const minutes = len || t.duration_min, expires = new Date(Date.now() + days * 86400000);
     const html = `<p>Please use the link below to book your <b>${esc(t.name)}</b> (${lengthText(minutes)}) with MMTAX at a time that suits you:<br>` +
-      `<a href="${url}">Book my appointment</a></p>` +
+      `<a href="${j.url}">Book my appointment</a></p>` +
       (t.price_cents > 0 ? `<p>The fee for this appointment is ${money(t.price_cents, t.currency)}, paid online when you book.</p>` : "") +
-      `<p style="color:#5d6862;font-size:12px">This link is just for you and works for one booking. It expires on ${longDay(expires)}.</p>`;
+      (j.open ? "" : `<p style="color:#5d6862;font-size:12px">This link is just for you and works for one booking. It expires on ${longDay(expires)}.</p>`);
+    const who = j.client ? `Linked to <b>${esc(j.client.name)}</b> in the CRM.` : `This email is not in the CRM yet, so the link is not linked to a client.`;
+    const done = (ok, text) => { res.innerHTML = `<div class="msg ${ok ? "ok" : "err"}">${text}<br><span class="small">${who}</span></div>`; };
     if (composing()) {
-      item.body.setSelectedDataAsync(html, { coercionType:Office.CoercionType.Html }, (r) => {
-        res.innerHTML = r.status === Office.AsyncResultStatus.Succeeded ? `<div class="msg ok">Booking link added to the email.</div>` : `<div class="msg err">The link was made but could not be added. Copy it: ${esc(url)}</div>`;
-      });
+      item.body.setSelectedDataAsync(html, { coercionType:Office.CoercionType.Html }, (x) =>
+        x.status === Office.AsyncResultStatus.Succeeded ? done(true, "Booking link added to the email.") : done(false, `The link was made but could not be added. Copy it: ${esc(j.url)}`));
     } else if (item && typeof item.displayReplyForm === "function") {
-      item.displayReplyForm({ htmlBody:html });
-      res.innerHTML = `<div class="msg ok">A reply with the booking link is open.</div>`;
+      item.displayReplyForm({ htmlBody:html }); done(true, "A reply with the booking link is open.");
     } else {
-      res.innerHTML = `<div class="msg info">Link made (open this from Outlook to add it to an email):<br><a class="link" href="${url}" target="_blank">${esc(url)}</a></div>`;
+      res.innerHTML = `<div class="msg info">Link made (open this from Outlook to add it to an email):<br><a class="link" href="${j.url}" target="_blank">${esc(j.url)}</a><br><span class="small">${who}</span></div>`;
     }
     loadBookings(p.email);
   } catch (e) { res.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
-  go.disabled = false; go.textContent = composing() ? "Insert booking link" : "Reply with this link";
+  finally { go.disabled = false; go.textContent = composing() ? "Insert booking link" : "Reply with this link"; }
 }
 
 function boot() { if (!token) return showSignIn(); start(); }
