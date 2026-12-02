@@ -444,20 +444,43 @@ function hoursView() {
 }
 function dayOffForm(px) {
   const today = new Date().toISOString().slice(0,10);
-  return `<div class="row"><input type="date" id="${px}date" min="${today}"><select id="${px}mode"><option value="closed">Off all day</option><option value="custom">Special hours</option></select>
+  return `<div class="row"><label style="margin:0">From <input type="date" id="${px}date" min="${today}"></label><label style="margin:0">To <input type="date" id="${px}to_day" min="${today}" title="Leave empty for one day"></label><select id="${px}mode"><option value="closed">Off all day</option><option value="custom">Special hours</option></select>
     <span id="${px}hours" style="display:none"><input type="time" id="${px}from" value="10:00"> – <input type="time" id="${px}to" value="14:00"></span>
-    <input id="${px}note" placeholder="Note (e.g. Christmas, vacation)"><button class="btn" id="${px}add">Add</button></div>`;
+    <input id="${px}note" placeholder="Note (e.g. Christmas, vacation)"><button class="btn" id="${px}add">Add</button></div>
+    <p class="small muted" style="margin-top:6px">For one day, leave “To” empty. For a vacation, choose the first and last day: every working day in between is blocked, so no one can book.</p>`;
 }
-function bindDayOffForm(px, save) {
+// owner FM, 2026-12-02: block a whole vacation (From – To) in one step, e.g. "sam is going for vacation".
+// Each working day in the range is saved as its own day off; days the person (or office) never works are skipped.
+function bindDayOffForm(px, save, opt = {}) {
   const mode = document.getElementById(px + "mode");
   mode.onchange = () => document.getElementById(px + "hours").style.display = mode.value === "custom" ? "inline" : "none";
+  const fromEl = document.getElementById(px + "date"), toEl = document.getElementById(px + "to_day");
+  fromEl.onchange = () => { toEl.min = fromEl.value || toEl.min; if (toEl.value && toEl.value < fromEl.value) toEl.value = ""; };
   document.getElementById(px + "add").onclick = () => {
-    const day = document.getElementById(px + "date").value;
-    if (!day) return alert("Choose a date.");
+    const first = fromEl.value, last = toEl.value || first;
+    if (!first) return alert("Choose a date.");
+    if (last < first) return alert("“To” must be on or after “From”.");
+    const days = [];
+    for (let d = new Date(first + "T12:00:00Z"); d.toISOString().slice(0,10) <= last; d.setUTCDate(d.getUTCDate() + 1)) {
+      const k = d.toISOString().slice(0,10);
+      if (first === last || !opt.works || opt.works(d.getUTCDay())) days.push(k);
+    }
+    if (days.length > 92) return alert("That is more than 3 months. Choose a shorter range.");
+    if (!days.length) return alert("There are no working days in that range.");
+    const clash = (opt.bookings ? opt.bookings(first, last) : []);
+    const range = first === last ? fmt(first + "T12:00:00Z", { weekday:"short", month:"short", day:"numeric", timeZone:"UTC" })
+      : `${fmt(first + "T12:00:00Z", { month:"short", day:"numeric", timeZone:"UTC" })} – ${fmt(last + "T12:00:00Z", { month:"short", day:"numeric", year:"numeric", timeZone:"UTC" })}`;
+    let msg = `Block ${range} (${days.length} working day${days.length > 1 ? "s" : ""})${mode.value === "custom" ? " with special hours" : ""}?`;
+    if (clash.length) msg += `\n\nAlready booked in these days (NOT cancelled; cancel them on the Bookings page if needed):\n` + clash.map((b) => `• ${when(b.start_at)} – ${b.name}${b.host_name ? " (with " + b.host_name + ")" : ""}`).join("\n");
+    if (days.length > 1 || clash.length) { if (!confirm(msg)) return; }
     const intervals = mode.value === "custom" ? [[document.getElementById(px + "from").value, document.getElementById(px + "to").value]] : [];
-    act(() => save(day, intervals, document.getElementById(px + "note").value), "Saved");
+    const note = document.getElementById(px + "note").value;
+    act(async () => { for (const k of days) await save(k, intervals, note); }, days.length > 1 ? `Blocked ${days.length} days` : "Saved");
   };
 }
+// upcoming bookings (not cancelled) between two days, optionally for one person
+const bookingsBetween = (first, last, hostId) => D.bookings.filter((b) => b.status !== "cancelled" && (!hostId || b.host_id === hostId)
+  && dayKeyTZ(b.start_at) >= first && dayKeyTZ(b.start_at) <= last);
 function overrideTable(list, attr) {
   return list.length ? `<table style="margin-top:12px"><tr><th>Date</th><th>Hours</th><th>Note</th><th></th></tr>${list.map((o) => `<tr><td>${esc(fmt(o.day+"T12:00:00Z", { weekday:"short", month:"short", day:"numeric", year:"numeric", timeZone:"UTC" }))}</td>
     <td>${o.intervals.length ? o.intervals.map((r) => r.join("–")).join(", ") : `<span class="pill p-off">Off</span>`}</td><td>${esc(o.note || "")}</td>
@@ -465,7 +488,8 @@ function overrideTable(list, attr) {
 }
 function bindHours() {
   document.getElementById("saveOffice").onclick = () => act(() => api("save_settings", { office_address:document.getElementById("office").value }), "Saved");
-  bindDayOffForm("o", (day, intervals, note) => api("save_override", { day, intervals, note }));
+  bindDayOffForm("o", (day, intervals, note) => api("save_override", { day, intervals, note }),
+    { works:(wd) => D.hosts.some((h) => h.active && (h.weekly_hours[wd] || []).length), bookings:(a, b) => bookingsBetween(a, b) });
   root.querySelectorAll("[data-delov]").forEach((b) => b.onclick = () => act(() => api("delete_override", { day:b.dataset.delov }), "Removed"));
 }
 
@@ -583,7 +607,8 @@ function bindTeam() {
   const del = document.getElementById("h_del");
   if (del) del.onclick = () => { if (confirm(`Remove ${h.name} from the team? If they have bookings, they'll be set to inactive instead.`)) { const id = h.id; editingHost = null; act(() => api("delete_host", { id }), "Done"); } };
   if (h.id) {
-    bindDayOffForm("p", (day, intervals, note) => api("save_host_override", { host_id:h.id, day, intervals, note }));
+    bindDayOffForm("p", (day, intervals, note) => api("save_host_override", { host_id:h.id, day, intervals, note }),
+      { works:(wd) => (h.weekly_hours[wd] || []).length > 0, bookings:(a, b) => bookingsBetween(a, b, h.id) });
     root.querySelectorAll("[data-delpov]").forEach((b) => b.onclick = () => act(() => api("delete_host_override", { host_id:h.id, day:b.dataset.delpov }), "Removed"));
   }
 }
