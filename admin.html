@@ -241,8 +241,11 @@ function todayView() {
   const item = (b) => { const h = D.hosts.find((x) => x.id === b.host_id); return `<div class="it"><span class="tm">${esc(timeOnly(b.start_at))}</span>
     <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</span></span>
     <span class="who small">${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
-  const perHost = D.hosts.filter((h) => h.active).map((h) => ({ h, n:week.filter((b) => b.host_id === h.id).length }));
-  const maxN = Math.max(1, ...perHost.map((x) => x.n));
+  // owner FM, 2026-12-02: "can you make it 15 days, 30 days and 45 days … in the same table": one row per person, a
+  // column per period (booked appointments only: a cancelled one drops out).
+  const SPANS = [7, 15, 30, 45];
+  const ahead = (days, hostId) => live.filter((b) => { const t = new Date(b.start_at).getTime(); return t >= now && t < now + days * 86400000 && (hostId == null || b.host_id === hostId); }).length;
+  const perHost = D.hosts.filter((h) => h.active).map((h) => ({ h, n:SPANS.map((d) => ahead(d, h.id)) }));
   return `<div class="stats">
       <div class="stat"><div class="n">${todays.length}</div><div class="l">Appointments today</div></div>
       <div class="stat"><div class="n">${week.length}</div><div class="l">In the next 7 days</div></div>
@@ -250,7 +253,9 @@ function todayView() {
       <div class="stat"><div class="n">${waiting}</div><div class="l">One-time links not used yet</div></div></div>
     <div class="cols2"><div class="card"><h2>Today</h2>${todays.length ? `<div class="agenda">${todays.map(item).join("")}</div>` : `<p class="muted">No appointments today.</p>`}</div>
       <div class="card"><h2>Tomorrow</h2>${tomorrows.length ? `<div class="agenda">${tomorrows.map(item).join("")}</div>` : `<p class="muted">Nothing booked for tomorrow yet.</p>`}</div></div>
-    <div class="cols2"><div class="card"><h2>Next 7 days by person</h2>${perHost.map(({ h, n }) => `<div style="margin-bottom:12px"><div class="row" style="justify-content:space-between"><span class="who">${avatar(h)}<b>${esc(h.name)}</b></span><b>${n}</b></div><div class="bar"><i style="width:${Math.round(n / maxN * 100)}%;background:${hostColor(h.id)}"></i></div></div>`).join("")}</div>
+    <div class="cols2"><div class="card"><h2>Upcoming by person</h2><p class="small muted" style="margin:-4px 0 8px">Booked appointments in the next…</p><table><tr><th>Person</th>${SPANS.map((d) => `<th style="text-align:right;white-space:nowrap">${d} days</th>`).join("")}</tr>
+      ${perHost.map(({ h, n }) => `<tr><td style="white-space:nowrap"><span class="who">${avatar(h)}<b>${esc(h.name)}</b></span></td>${n.map((x) => `<td style="text-align:right"><b>${x}</b></td>`).join("")}</tr>`).join("")}
+      <tr><td class="muted">Everyone</td>${SPANS.map((d) => `<td style="text-align:right" class="muted"><b>${ahead(d)}</b></td>`).join("")}</tr></table></div>
       <div class="card"><h2>Needs attention</h2>
         ${toMark.length ? `<p><b>${toMark.length}</b> past meeting${toMark.length > 1 ? "s" : ""} not marked as attended or no-show. <button class="btn sm" data-go="bookings">Mark them</button></p>` : `<p class="muted">All past meetings are marked. 👍</p>`}
         ${live.some((b) => b.sync_error && new Date(b.start_at) > now) ? `<p><span class="pill p-warn">Outlook/email issue</span> on some upcoming bookings. <button class="btn sec sm" data-go="bookings">View</button></p>` : ""}
