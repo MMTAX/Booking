@@ -6,7 +6,7 @@
 <title>Book an appointment — MM Tax</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@700&display=swap" rel="stylesheet">
 <style>
   /* Same look as the MMTAX CRM: its colour tokens, Inter, rounded cards and buttons; follows the visitor's dark mode. */
   :root { --bg:#f6f7f6; --surface:#fff; --sunk:#eff1ef; --line:#e1e5e2; --fg:#1a2420; --muted:#5d6862; --accent:#0b7d3f; --accent-fg:#fff; --accent-soft:#e4f3ea;
@@ -28,9 +28,13 @@
   .top nav { margin-left:auto; display:flex; gap:18px; align-items:center; font-weight:500; }
   .top nav a { color:var(--fg); } .top nav a:hover { color:var(--accent); text-decoration:none; }
   .top nav a.cta { background:var(--accent); color:var(--accent-fg); padding:7px 12px; border-radius:9px; }
-  .hero .in { max-width:1160px; margin:0 auto; padding:22px 20px 6px; }
-  .hero h1 { font-size:19.5px; }
-  .hero p { margin:4px 0 0; color:var(--muted); }
+  /* owner FM, 2026-12-02: "make it similar to this … just the top": a green band like the Book Now page of mmtax.ca */
+  .hero { background:#0e7c3f; color:#fff; }
+  .hero .in { max-width:1160px; margin:0 auto; padding:34px 20px 30px; }
+  .hero h1 { font-family:'Merriweather', Georgia, serif; font-size:32px; line-height:1.25; letter-spacing:-.01em; }
+  .hero p { margin:10px 0 0; font-size:17px; color:#fff; opacity:.95; }
+  .hero p:empty { display:none; }
+  @media (max-width:640px) { .hero .in { padding:24px 16px 20px; } .hero h1 { font-size:24px; } .hero p { font-size:15px; } }
 
   .steps { max-width:1160px; margin:14px auto 0; padding:0 20px; display:flex; gap:8px; list-style:none; flex-wrap:wrap; }
   .steps li { display:inline-flex; align-items:center; gap:7px; padding:5px 12px 5px 6px; border:1px solid var(--line); background:var(--surface); border-radius:999px; font-weight:500; color:var(--muted); font-size:13px; }
@@ -142,15 +146,11 @@
 </style>
 </head>
 <body>
-<header class="top"><div class="in">
-  <a href="https://www.mmtax.ca/"><img src="https://mmtax-crm.onrender.com/logo.png" alt="MMTAX" width="60" height="46"></a>
-  <span class="brandtext"><strong>MMTAX</strong><span>Accounting &amp; Tax Services</span></span>
-  <nav><a href="https://www.mmtax.ca/services">Services</a><a href="https://www.mmtax.ca/about-us">About Us</a><a href="https://www.mmtax.ca/contact-us">Contact Us</a><a class="cta" href="https://upload.mmtax.ca/">Client Portal</a></nav>
-</div></header>
+<!-- owner FM, 2026-12-02: "we want only the booking page without the top": no top bar (logo and menu). -->
 <section class="hero"><div class="in"><h1 id="heroTitle">Book an appointment</h1><p id="heroSub">Choose a service, the accountant you'd like to meet, and a time that suits you.</p></div></section>
 <ol class="steps" id="steps"></ol>
 <main id="main"><div class="panel center">Loading…</div></main>
-<footer>MM Tax · 2898 South Sheridan Way, Unit 200, Oakville, ON L6J 7L5 · (289) 999-2329 · <a href="mailto:info@mmtax.ca">info@mmtax.ca</a></footer>
+<footer>MM Tax · 2898 South Sheridan Way, Unit 200, Oakville, ON L6J 7L5 · (289) 999-2329 · <a href="mailto:accounting@mmtax.ca">accounting@mmtax.ca</a></footer>
 
 <script>
 {
@@ -194,7 +194,7 @@ function steps(active) {
 }
 function layout(content, withSummary = true) {
   main.className = withSummary ? "" : "single";
-  main.innerHTML = withSummary ? `<div class="panel">${content}</div><aside>${summary()}<div class="help"><b>Questions?</b>Call us at (289) 999-2329 or email <a href="mailto:info@mmtax.ca">info@mmtax.ca</a>.</div></aside>` : `<div class="panel">${content}</div>`;
+  main.innerHTML = withSummary ? `<div class="panel">${content}</div><aside>${summary()}<div class="help"><b>Questions?</b>Call us at (289) 999-2329 or email <a href="mailto:accounting@mmtax.ca">accounting@mmtax.ca</a>.</div></aside>` : `<div class="panel">${content}</div>`;
   window.scrollTo({ top:0, behavior:"smooth" });
 }
 function summary() {
