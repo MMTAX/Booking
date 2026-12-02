@@ -387,7 +387,7 @@ let returnHost = null;
 function backToMember() { if (returnHost) { tab = "team"; pendingHost = returnHost; returnHost = null; } }
 let pendingHost = null;
 function bindQuickLinks() {
-  // owner, 2026-12-02: "for the consultation make the link open, not one time link": website events copy their open link
+  // owner FM, 2026-12-02: "for the consultation make the link open, not one time link": website events copy their open link
   root.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => {
     const url = BOOK_URL + "?type=" + encodeURIComponent(b.dataset.open) + (b.dataset.host ? "&with=" + b.dataset.host : "");
     navigator.clipboard.writeText(url).then(() => toast("Open link copied: anyone can book with it, many times"), () => prompt("Open link (anyone can book with it, many times):", url));
