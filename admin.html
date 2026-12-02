@@ -378,15 +378,20 @@ function eventsView() {
       <td class="small">${t.host_ids.map((i) => esc(hostName(i).split(" ")[0])).join(", ") || `<span class="err">nobody</span>`}</td>
       <td>${t.locations.map((l) => LOC[l]).join(", ")}</td>
       <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
-      <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" title="Makes a link that works for one booking, and copies it">One-time link</button><button class="btn sec sm" data-mklinks="${t.id}">Mass email</button>` : ""}</td>
+      <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" title="Copies the open link: anyone can book with it, many times">Open link</button>` : `<button class="btn sec sm" data-otl="${t.id}" title="Makes a link that works for one booking, and copies it">One-time link</button>`) + `<button class="btn sec sm" data-mklinks="${t.id}">Mass email</button>` : ""}</td>
       <td><button class="btn sec sm" data-edit="${t.id}">Edit</button></td></tr>`).join("")}</table>
-    <p class="small muted" style="margin-top:12px"><b>One-time link</b> makes a new link and copies it. The client can book by time or by accountant, and the link stops working after one booking.</p></div>`;
+    <p class="small muted" style="margin-top:12px"><b>One-time link</b> makes a new link and copies it. The client can book by time or by accountant, and the link stops working after one booking. <b>Open link</b> (events on the website, like Consultation) copies the event's open link: anyone can book with it, many times.</p></div>`;
 }
 // shared helpers: one-time link button + returning to a member page
 let returnHost = null;
 function backToMember() { if (returnHost) { tab = "team"; pendingHost = returnHost; returnHost = null; } }
 let pendingHost = null;
 function bindQuickLinks() {
+  // owner, 2026-12-02: "for the consultation make the link open, not one time link": website events copy their open link
+  root.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => {
+    const url = BOOK_URL + "?type=" + encodeURIComponent(b.dataset.open) + (b.dataset.host ? "&with=" + b.dataset.host : "");
+    navigator.clipboard.writeText(url).then(() => toast("Open link copied: anyone can book with it, many times"), () => prompt("Open link (anyone can book with it, many times):", url));
+  });
   root.querySelectorAll("[data-otl]").forEach((b) => b.onclick = async () => {
     try {
       const j = await api("create_link", { event_type_id:evVal(b.dataset.otl), host_id:+(b.dataset.host || 0) || null, expires_days:14 });
@@ -485,7 +490,8 @@ function teamView() {
         <td>${solo ? `<span class="pill p-blue">Only ${first}</span>` : `<span class="pill p-ok">Team</span> <span class="small muted">with ${with_}</span>`}</td>
         <td>${t.duration_min} min</td>
         <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
-        <td class="row">${t.active ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}` : ""}
+        <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${solo ? h.id : ""}">Open link</button>${!solo ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${h.id}" title="Open link that books only ${first}">Open link for ${first} only</button>` : ""}`
+          : `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}`) : ""}
           <button class="btn sec sm" data-medit="${t.id}">Edit</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
       ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
     return `<div class="crumb"><button class="namelink" id="h_crumb">‹ Team</button></div>${eventsCard}<div class="card"><h2>${h.id ? esc(h.name) + " — details &amp; hours" : "Add a team member"}</h2>
