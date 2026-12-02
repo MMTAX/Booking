@@ -38,9 +38,8 @@
   /* Website version (owner FM, 2026-12-02: in the Book Now page of mmtax.ca, in place of Calendly, without changing the
      website's design): ?embed=1 or opened inside another page. Only the booking box: no banner, steps or footer. */
   html.embed body { background:var(--surface); }
-  html.embed .hero, html.embed .steps, html.embed footer, html.embed .help { display:none; }
+  html.embed .hero, html.embed .steps, html.embed footer, html.embed aside { display:none; } /* "make the embed code only this page" (FM) */
   html.embed main { margin:0 auto; padding:8px 18px 18px; grid-template-columns:minmax(0,1fr); }
-  html.embed aside { position:static; order:2; }
   html.embed .panel { border:0; box-shadow:none; padding:14px 0 0; }
 
   .steps { max-width:1160px; margin:14px auto 0; padding:0 20px; display:flex; gap:8px; list-style:none; flex-wrap:wrap; }
