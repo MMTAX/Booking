@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMTAX Booking</title>
+<!-- owner FM, 2026-12-02: "Can the system be integrated with outlook to be icon in the toolbar like Calendly?" -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+  :root { --bg:#f6f7f6; --surface:#fff; --line:#e1e5e2; --fg:#1a2420; --muted:#5d6862; --accent:#0b7d3f; --accent-fg:#fff; --accent-soft:#e4f3ea;
+    --bad:#b42318; --bad-bg:#fdecea; --good:#1c7c46; --good-bg:#e3f4ea; --warn:#8a5d00; --warn-bg:#fdf3d8;
+    --sans:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111613; --surface:#192019; --line:#2a332d; --fg:#e3e9e5; --muted:#9aa69f; --accent:#4cc38a; --accent-fg:#0b1a12;
+    --accent-soft:#17301f; --bad:#f08a80; --bad-bg:#3a1d1b; --good:#6fd39a; --good-bg:#16301f; --warn:#e7c060; --warn-bg:#352c15; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.45 var(--sans); }
+  .wrap { padding:12px; display:flex; flex-direction:column; gap:10px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:9px; }
+  h1 { font-size:15px; margin:0; } h2 { font-size:13px; margin:0; }
+  .top { display:flex; align-items:center; gap:8px; }
+  .top img { height:28px; }
+  .muted { color:var(--muted); } .small { font-size:12px; }
+  label { display:flex; flex-direction:column; gap:3px; font-weight:600; font-size:12px; }
+  select, input { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--fg); width:100%; }
+  .row { display:flex; gap:8px; } .row > * { flex:1; }
+  .btn { font:inherit; font-weight:600; border:0; border-radius:8px; padding:9px 12px; background:var(--accent); color:var(--accent-fg); cursor:pointer; text-align:center; text-decoration:none; }
+  .btn.ghost { background:transparent; color:var(--accent); border:1px solid var(--line); }
+  .btn:disabled { opacity:.6; cursor:default; }
+  .msg { border-radius:8px; padding:8px 10px; font-size:12px; }
+  .ok { background:var(--good-bg); color:var(--good); } .err { background:var(--bad-bg); color:var(--bad); } .info { background:var(--accent-soft); }
+  .item { border-top:1px solid var(--line); padding-top:7px; }
+  .item:first-child { border-top:0; padding-top:0; }
+  .pill { display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px; background:var(--accent-soft); }
+  .pill.bad { background:var(--bad-bg); color:var(--bad); } .pill.done { background:var(--line); }
+  a.link { color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap" id="root"><div class="card muted">Loading…</div></div>
+<script>
+const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
+const PAGE = "https://booking.mmtax.ca/";
+const LOGO = "https://mmtax-crm.onrender.com/logo.png";
+const TZ = "America/Toronto";
+const root = document.getElementById("root");
+const store = { get: (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} } };
+let token = store.get("bk_admin"), myName = store.get("bk_admin_name"), O = null, item = null, inOutlook = false;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const lengthText = (m) => m < 60 ? `${m} minutes` : `${+(m / 60).toFixed(1)} hour${m === 60 ? "" : "s"}`;
+const money = (c, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(c / 100);
+const when = (iso) => new Intl.DateTimeFormat("en-US", { timeZone:TZ, weekday:"short", month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" }).format(new Date(iso));
+const longDay = (d) => new Intl.DateTimeFormat("en-US", { timeZone:TZ, month:"long", day:"numeric", year:"numeric" }).format(d);
+const WHERE = { teams:"Teams", zoom:"Zoom", phone:"Phone", office:"Office" };
+
+async function api(a, body = {}) {
+  const r = await fetch(API, { method:"POST", headers:{ "content-type":"application/json", authorization:"Bearer " + token }, body:JSON.stringify({ a, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { token = ""; store.set("bk_admin", ""); showSignIn(); throw new Error(j.error || "Please sign in."); }
+  if (!r.ok) throw new Error(j.error || "Something went wrong.");
+  return j;
+}
+
+function head() {
+  return `<div class="top"><img src="${LOGO}" alt="MMTAX"><div><h1>MMTAX Booking</h1>${myName ? `<div class="muted small">${esc(myName)} · <a class="link" href="#" id="out">Sign out</a></div>` : ""}</div></div>`;
+}
+function wireOut() {
+  const o = document.getElementById("out");
+  if (o) o.onclick = async (e) => { e.preventDefault(); try { await api("logout"); } catch {} token = ""; store.set("bk_admin", ""); store.set("bk_admin_name", ""); showSignIn(); };
+}
+
+function showSignIn(msg) {
+  root.innerHTML = `${head()}<div class="card"><h2>Sign in</h2><p class="muted small" style="margin:0">Sign in with your MMTAX Microsoft account, the same as the CRM.</p>
+    ${msg ? `<div class="msg err">${esc(msg)}</div>` : ""}<button class="btn" id="si">Sign in with Microsoft</button></div>`;
+  document.getElementById("si").onclick = signIn;
+}
+
+/** Sign-in opens in a small Outlook window (Microsoft's sign-in can't run inside the panel). */
+function signIn() {
+  const url = location.origin + location.pathname.replace(/panel\.html$/, "signin.html");
+  if (!inOutlook) { window.open(url, "bk_signin", "width=480,height=640"); window.addEventListener("message", (e) => { if (e.origin === location.origin) gotSignIn(e.data); }, { once:true }); return; }
+  Office.context.ui.displayDialogAsync(url, { height:65, width:35, promptBeforeOpen:false }, (res) => {
+    if (res.status !== Office.AsyncResultStatus.Succeeded) return showSignIn("The sign-in window could not open. Please try again.");
+    const dlg = res.value;
+    dlg.addEventHandler(Office.EventType.DialogMessageReceived, (arg) => { dlg.close(); gotSignIn(arg.message); });
+  });
+}
+function gotSignIn(raw) {
+  let m; try { m = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { m = {}; }
+  if (m.error || !m.token) return showSignIn(m.error || "Sign-in did not finish. Please try again.");
+  token = m.token; myName = m.name || ""; store.set("bk_admin", token); store.set("bk_admin_name", myName);
+  start();
+}
+
+/** People in the To box (compose) or the sender (read). */
+function people() {
+  return new Promise((done) => {
+    if (!item) return done([]);
+    if (item.to && typeof item.to.getAsync === "function") {
+      item.to.getAsync((r) => done((r.value || []).map((p) => ({ name:p.displayName || "", email:(p.emailAddress || "").toLowerCase() })).filter((p) => p.email)));
+    } else if (item.from) done([{ name:item.from.displayName || "", email:(item.from.emailAddress || "").toLowerCase() }]);
+    else done([]);
+  });
+}
+const composing = () => !!(item && item.body && typeof item.body.setSelectedDataAsync === "function");
+
+let OPTS = null;
+async function start() {
+  root.innerHTML = `${head()}<div class="card muted">Loading…</div>`;
+  try { OPTS = await api("addin_options"); } catch (e) { if (token) root.innerHTML = `${head()}<div class="msg err">${esc(e.message)}</div>`; return; }
+  const ppl = await people();
+  render(ppl);
+}
+
+function render(ppl) {
+  const first = ppl[0] || { name:"", email:"" };
+  const free = OPTS.types.filter((t) => !(t.price_cents > 0)), paid = OPTS.types.filter((t) => t.price_cents > 0);
+  const opt = (t) => `<option value="${t.id}">${esc(t.name)} · ${lengthText(t.duration_min)}${t.price_cents > 0 ? " · " + money(t.price_cents, t.currency) : ""}</option>`;
+  const compose = composing();
+  root.innerHTML = `${head()}
+  <div class="card">
+    <h2>${compose ? "Add a booking link to this email" : "Reply with a booking link"}</h2>
+    ${ppl.length > 1 ? `<label>For<select id="who">${ppl.map((p, i) => `<option value="${i}">${esc(p.name || p.email)}${p.name ? " · " + esc(p.email) : ""}</option>`).join("")}</select></label>` :
+      `<div class="row"><label>Client name<input id="nm" value="${esc(first.name)}" placeholder="Name"></label><label>Email<input id="em" value="${esc(first.email)}" placeholder="Email"></label></div>`}
+    <label>Appointment<select id="svc">${free.length ? `<optgroup label="Free">${free.map(opt).join("")}</optgroup>` : ""}${paid.length ? `<optgroup label="Paid (the client pays online)">${paid.map(opt).join("")}</optgroup>` : ""}</select></label>
+    <label>Accountant<select id="host"></select></label>
+    <div class="row">
+      <label>Length<select id="len"></select></label>
+      <label>Link expires in<select id="exp"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option></select></label>
+    </div>
+    <button class="btn" id="go">${compose ? "Insert booking link" : "Reply with this link"}</button>
+    <div id="res"></div>
+  </div>
+  <div class="card"><h2>Appointments</h2><div id="bk" class="small muted">${first.email ? "Loading…" : "Add the client to the To box to see their appointments."}</div></div>`;
+  wireOut();
+  const svc = document.getElementById("svc"), host = document.getElementById("host"), len = document.getElementById("len");
+  const fill = () => {
+    const t = OPTS.types.find((x) => x.id === +svc.value);
+    const mine = OPTS.hosts.find((h) => (h.email || "").toLowerCase() === (OPTS.me || "").toLowerCase());
+    host.innerHTML = `<option value="">Anyone available (the client picks)</option>` + OPTS.hosts.filter((h) => t.host_ids.includes(h.id))
+      .map((h) => `<option value="${h.id}" ${mine && mine.id === h.id ? "selected" : ""}>${esc(h.name)}${h.title ? " · " + esc(h.title) : ""}</option>`).join("");
+    len.innerHTML = `<option value="">Usual (${lengthText(t.duration_min)})</option>` + [30, 45, 60, 90, 120, 180, 240].map((m) => `<option value="${m}">${lengthText(m)}</option>`).join("");
+  };
+  svc.onchange = fill; fill();
+  const who = document.getElementById("who");
+  const target = () => who ? ppl[+who.value] : { name:document.getElementById("nm").value.trim(), email:document.getElementById("em").value.trim().toLowerCase() };
+  if (who) who.onchange = () => loadBookings(target().email);
+  else document.getElementById("em").onchange = () => loadBookings(target().email);
+  document.getElementById("go").onclick = () => makeLink(target());
+  if (first.email) loadBookings(first.email);
+}
+
+async function loadBookings(email) {
+  const box = document.getElementById("bk");
+  if (!email) { box.textContent = "Add the client's email to see their appointments."; return; }
+  box.textContent = "Loading…";
+  try {
+    const j = await api("for_email", { email });
+    const now = Date.now();
+    const rows = j.bookings.map((b) => {
+      const st = b.status === "cancelled" ? `<span class="pill bad">Cancelled</span>` : new Date(b.start_at).getTime() < now ? `<span class="pill done">Done</span>` : `<span class="pill">Booked</span>`;
+      return `<div class="item"><b>${esc(when(b.start_at))}</b> ${st}<br>${esc(b.type_name)} · ${lengthText(b.duration_min)} · ${esc(b.host_name)} · ${WHERE[b.location] || esc(b.location)}</div>`;
+    });
+    const links = j.links.map((l) => `<div class="item">${esc(l.type_name || "Appointment")}: <span class="pill">Link not used yet</span><br><span class="muted">sent ${esc(when(l.created_at))}</span></div>`);
+    box.innerHTML = rows.length || links.length ? [...links, ...rows].join("") : `No appointments for ${esc(email)} yet.`;
+    box.classList.toggle("muted", !(rows.length || links.length));
+  } catch (e) { box.textContent = e.message; }
+}
+
+async function makeLink(p) {
+  const res = document.getElementById("res"), go = document.getElementById("go");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || "")) { res.innerHTML = `<div class="msg err">Add the client's email first.</div>`; return; }
+  const t = OPTS.types.find((x) => x.id === +document.getElementById("svc").value);
+  const hostId = document.getElementById("host").value, len = +document.getElementById("len").value || null, days = +document.getElementById("exp").value;
+  go.disabled = true; go.textContent = "Making the link…";
+  try {
+    const j = await api("create_link", { event_type_id:t.id, host_id:hostId || null, label:p.name || p.email, email:p.email, duration_min:len, expires_days:days });
+    const url = PAGE + "?t=" + encodeURIComponent(j.token);
+    const minutes = len || t.duration_min, expires = new Date(Date.now() + days * 86400000);
+    const html = `<p>Please use the link below to book your <b>${esc(t.name)}</b> (${lengthText(minutes)}) with MMTAX at a time that suits you:<br>` +
+      `<a href="${url}">Book my appointment</a></p>` +
+      (t.price_cents > 0 ? `<p>The fee for this appointment is ${money(t.price_cents, t.currency)}, paid online when you book.</p>` : "") +
+      `<p style="color:#5d6862;font-size:12px">This link is just for you and works for one booking. It expires on ${longDay(expires)}.</p>`;
+    if (composing()) {
+      item.body.setSelectedDataAsync(html, { coercionType:Office.CoercionType.Html }, (r) => {
+        res.innerHTML = r.status === Office.AsyncResultStatus.Succeeded ? `<div class="msg ok">Booking link added to the email.</div>` : `<div class="msg err">The link was made but could not be added. Copy it: ${esc(url)}</div>`;
+      });
+    } else if (item && typeof item.displayReplyForm === "function") {
+      item.displayReplyForm({ htmlBody:html });
+      res.innerHTML = `<div class="msg ok">A reply with the booking link is open.</div>`;
+    } else {
+      res.innerHTML = `<div class="msg info">Link made (open this from Outlook to add it to an email):<br><a class="link" href="${url}" target="_blank">${esc(url)}</a></div>`;
+    }
+    loadBookings(p.email);
+  } catch (e) { res.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  go.disabled = false; go.textContent = composing() ? "Insert booking link" : "Reply with this link";
+}
+
+function boot() { if (!token) return showSignIn(); start(); }
+if (window.Office) Office.onReady((info) => { inOutlook = info.host === Office.HostType.Outlook; item = inOutlook ? Office.context.mailbox.item : null; boot(); });
+else boot();
+</script>
+</body>
+</html>
