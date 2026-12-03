@@ -3,6 +3,8 @@
 Static pages for https://booking.mmtax.ca, published with GitHub Pages.
 
 - `index.html`: the client booking page.
+- `annualreturnpay.html`: the Annual Return payment page (owner FM, 2026-12-03; `pay.html` only forwards to it): company name, email, phone, a fixed $42.67 fee,
+  card payment on Stripe's secure page; after paying, a receipt, an office email and the payment on the CRM client page.
 - `admin.html`: the staff admin (sign-in with Microsoft 365 through the MMTAX CRM).
 
 The pages hold no secrets and no client data. They call the booking app's Supabase Edge Functions
