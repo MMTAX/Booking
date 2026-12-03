@@ -382,7 +382,7 @@ function showForm(error) {
     <form id="f" novalidate>
       <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
       <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
-      <label for="phone">Phone <span id="phonereq" style="font-weight:400;color:var(--muted)">(optional)</span></label><input id="phone" type="tel" autocomplete="tel" style="max-width:320px">
+      <label for="phone">Phone *</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
       ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me reminders at this number <span style="color:var(--muted)">(24 hours and 1 hour before)</span></span></label>` : ""}
       <label>How would you like to meet? *</label><div class="locs">${locs}</div>
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
@@ -392,12 +392,22 @@ function showForm(error) {
       <button class="btn" id="go">${t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
     </form>`);
   if (S.prefill) { if (S.prefill.name) document.getElementById("name").value = S.prefill.name; if (S.prefill.email) document.getElementById("email").value = S.prefill.email; }
-  const sms = () => !!document.getElementById("sms_ok")?.checked;
-  const pr = () => document.getElementById("phonereq").textContent = document.querySelector("[name=loc]:checked").value === "phone" || sms() ? "*" : "(optional)";
-  main.querySelectorAll("[name=loc]").forEach((r) => r.onchange = pr); document.getElementById("sms_ok")?.addEventListener("change", pr); pr();
+  // tidy a Canadian/US number when the client leaves the box: 9055551234 → (905) 555-1234
+  const ph = document.getElementById("phone");
+  ph.onblur = () => { const d = ph.value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); if (!ph.value.trim().startsWith("+") && d.length === 10) ph.value = `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`; };
   document.getElementById("back").onclick = () => { S.time = null; S.pickHost = "any"; renderTime(); steps("time"); };
   document.getElementById("f").onsubmit = submit;
   S.shownAt = Date.now();
+}
+// owner, 2026-12-03: phone is required for every event and must look like a real phone number.
+// Canadian/US: 10 digits (a leading 1 is fine), area code and exchange not starting with 0 or 1.
+// Other countries: starts with + and has 8 to 15 digits. Same rule on the server (booking-public).
+function validPhone(p) {
+  const t = (p || "").trim();
+  if (!t || /[^\d\s().+-]/.test(t) || (t.match(/\+/g) || []).length > 1 || (t.includes("+") && !t.startsWith("+"))) return false;
+  const d = t.replace(/\D/g, "");
+  if (t.startsWith("+") && !t.startsWith("+1")) return d.length >= 8 && d.length <= 15;
+  return /^1?[2-9]\d{2}[2-9]\d{6}$/.test(d);
 }
 async function submit(e) {
   e.preventDefault();
@@ -407,8 +417,9 @@ async function submit(e) {
     location:document.querySelector("[name=loc]:checked").value, sms_ok:!!document.getElementById("sms_ok")?.checked, ft:Date.now() - S.shownAt };
   if (body.name.length < 2) return err.textContent = "Please enter your full name.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
-  if (body.location === "phone" && body.phone.replace(/\D/g, "").length < 10) return err.textContent = "Please enter a phone number so we can call you.";
-  if (body.sms_ok && body.phone.replace(/\D/g, "").length < 10) return err.textContent = "Please enter your mobile number for text reminders, or untick the box.";
+  if (!body.phone) return err.textContent = "Please enter your phone number.";
+  if (!validPhone(body.phone)) return err.textContent = "Please enter a valid phone number, for example (905) 555-1234.";
+  if (body.sms_ok && /^\+(?!1)/.test(body.phone)) return err.textContent = "Text reminders go only to Canadian or US mobile numbers. Untick the box or enter one.";
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
   try {
     const j = await api({}, body);
