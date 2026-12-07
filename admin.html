@@ -360,7 +360,7 @@ function eventsView() {
       <div class="grid"><div><label>Name</label><input id="f_name" value="${esc(t.name)}" placeholder="e.g. Corporate year-end review"></div>
       <div><label>Link name</label><input id="f_slug" value="${esc(t.slug)}" placeholder="made from the name"><div class="small muted">Short code for this event (letters and dashes)</div></div>
       ${n("duration_min","Length (minutes)")}${n("increment_min","Start times every (minutes)","e.g. 30 → 10:00, 10:30…")}
-      ${n("buffer_min","Break before/after (minutes)")}${n("min_notice_hours","Minimum notice (hours)")}
+      ${n("buffer_min","Break before/after (minutes)")}${n("min_notice_hours","Minimum notice (hours)","Each person can set their own in business days: Team → their page → Notice")}
       ${n("max_days_ahead","Bookable up to (days ahead)")}${n("sort","Order on the page")}
       <div style="display:none"><label>Client answer</label><input id="f_client_answer" value="${esc(t.client_answer || "")}" placeholder="e.g. Corporate tax"><div class="small muted">What the client taps on “What can we help you with?”. Empty = the event name.</div></div>
       <div><label>Price (CAD)</label><input type="number" min="0" step="0.01" id="f_price" value="${((t.price_cents || 0) / 100) || ""}" placeholder="0 = free"><div class="small muted">${D.payments_connected ? "Clients pay by card when they book." : "Card payments need Stripe connected first."}</div></div></div>
@@ -524,10 +524,42 @@ function evHoursEditor(t, h) {
     <div class="row" style="margin-top:10px"><button class="btn sm" id="ev_save">Save hours for this event</button>
       ${evHoursOf(t.id, h.id) ? `<button class="btn sec sm" id="ev_reset">Use working hours again</button>` : ""}<button class="btn sec sm" id="ev_cancel">Cancel</button></div></div>`;
 }
+// ---------- Minimum notice for one event (owner, 2026-12-07: "if i dont want to allow the client to book before 2 business
+// days", then "can you add this to editable for each member, same what we did for the hours") ----------
+// Business days skip weekends and office-closed days: booking on a Friday with 2 → Tuesday at the earliest.
+let evNotice = null; // { type_id, val } while the editor is open
+const noticeOf = (typeId, hostId) => { const x = (D.event_hours || []).find((r) => r.event_type_id === typeId && r.host_id === hostId); return x && x.min_notice_days != null ? x.min_notice_days : null; };
+const daysText = (n) => n === 0 ? "Same day OK" : n === 1 ? "1 business day" : n + " business days";
+const eventNoticeText = (t) => t.min_notice_hours ? `Event: ${t.min_notice_hours} hour${t.min_notice_hours === 1 ? "" : "s"}` : "Event: no minimum";
+function evNoticeEditor(t, h) {
+  const first = esc((h.name || "").split(" ")[0]), cur = evNotice.val;
+  const opts = [["", "Use the event's notice (" + eventNoticeText(t).replace("Event: ", "") + ")"], ["0", "Same day OK"], ...[1,2,3,4,5,7,10].map((n) => [String(n), daysText(n)])];
+  return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px">
+    <b>${first}'s minimum notice for “${esc(t.name)}”</b>
+    <p class="small muted" style="margin:4px 0 8px">How far ahead clients must book ${first} for this event. Business days skip weekends and office-closed days: with 2, a client booking on Friday can pick Tuesday at the earliest.</p>
+    <div class="row"><select id="evn_val">${opts.map(([v, l]) => `<option value="${v}" ${String(cur ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
+      <button class="btn sm" id="evn_save">Save notice</button><button class="btn sec sm" id="evn_cancel">Cancel</button></div></div>`;
+}
+function bindEvNotice(h) {
+  root.querySelectorAll("[data-evn]").forEach((b) => b.onclick = () => {
+    const id = +b.dataset.evn;
+    evNotice = evNotice && evNotice.type_id === id ? null : { type_id:id, val:noticeOf(id, h.id) };
+    evHours = null; render();
+  });
+  if (!evNotice) return;
+  const t = D.types.find((x) => x.id === evNotice.type_id);
+  document.getElementById("evn_cancel").onclick = () => { evNotice = null; render(); };
+  document.getElementById("evn_save").onclick = () => {
+    const v = document.getElementById("evn_val").value;
+    pendingHost = h.id; evNotice = null;
+    act(() => api("save_event_notice", { event_type_id:t.id, host_id:h.id, days: v === "" ? null : +v }), v === "" ? "Back to the event's notice" : "Notice saved for " + t.name);
+  };
+}
 function bindEvHours(h) {
   root.querySelectorAll("[data-evh]").forEach((b) => b.onclick = () => {
     const id = +b.dataset.evh;
     evHours = evHours && evHours.type_id === id ? null : { type_id:id, wh:copyWh(evHoursOf(id, h.id) || h.weekly_hours) };
+    evNotice = null;
     render();
   });
   if (!evHours) return;
@@ -563,7 +595,7 @@ function teamView() {
     const others = h.id ? D.types.filter((t) => !t.host_ids.includes(h.id) && t.active) : [];
     const eventsCard = h.id ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${first}'s events</h2>
       <div class="row"><button class="btn" id="m_new_solo">+ New event just for ${first}</button><button class="btn sec" id="m_new_team">+ New team event</button></div></div>
-      ${mine.length ? `<table style="margin-top:12px"><tr><th>Event</th><th>Who</th><th>Length</th><th>Hours</th><th>Status</th><th></th></tr>${mine.map((t) => {
+      ${mine.length ? `<table style="margin-top:12px"><tr><th>Event</th><th>Who</th><th>Length</th><th>Hours</th><th>Notice</th><th>Status</th><th></th></tr>${mine.map((t) => {
         const solo = t.host_ids.length === 1;
         const own = evHoursOf(t.id, h.id);
         const with_ = t.host_ids.filter((i) => i !== h.id).map((i) => esc(hostName(i).split(" ")[0])).join(", ");
@@ -572,11 +604,13 @@ function teamView() {
         <td>${t.duration_min} min</td>
         <td class="small">${own ? `<span class="pill p-warn">Own hours</span><div class="muted" style="margin-top:3px">${esc(hoursSummary(own))}</div>` : `<span class="muted">Working hours</span>`}
           <div><button class="namelink small" data-evh="${t.id}">${own ? "Change" : "Set hours for this event"}</button></div></td>
+        <td class="small">${noticeOf(t.id, h.id) != null ? `<span class="pill p-warn">Own notice</span><div class="muted" style="margin-top:3px">${esc(daysText(noticeOf(t.id, h.id)))}</div>` : `<span class="muted">${esc(eventNoticeText(t))}</span>`}
+          <div><button class="namelink small" data-evn="${t.id}">${noticeOf(t.id, h.id) != null ? "Change" : "Set notice"}</button></div></td>
         <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
         <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${solo ? h.id : ""}">Open link</button>${!solo ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${h.id}" title="Open link that books only ${first}">Open link for ${first} only</button>` : ""}`
           : `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}`) : ""}
           <button class="btn sec sm" data-medit="${t.id}" ${!solo ? `title="Changes length, links and other settings for everyone on this event"` : ""}>${solo ? "Edit" : "Edit for everyone"}</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>
-        ${evHours && evHours.type_id === t.id ? `<tr><td colspan="6">${evHoursEditor(t, h)}</td></tr>` : ""}`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
+        ${evHours && evHours.type_id === t.id ? `<tr><td colspan="7">${evHoursEditor(t, h)}</td></tr>` : ""}${evNotice && evNotice.type_id === t.id ? `<tr><td colspan="7">${evNoticeEditor(t, h)}</td></tr>` : ""}`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
       ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
     return `<div class="crumb"><button class="namelink" id="h_crumb">‹ Team</button></div>${eventsCard}<div class="card"><h2>${h.id ? esc(h.name) + " — details &amp; hours" : "Add a team member"}</h2>
       <div class="grid"><div><label>Name</label><input id="h_name" value="${esc(h.name)}"></div>
@@ -647,7 +681,7 @@ function bindTeam() {
       const t = D.types.find((x) => x.id === +b.dataset.mrm);
       if (confirm(`Remove ${h.name} from “${t.name}”? Clients won't be able to book ${h.name.split(" ")[0]} for it anymore.`)) { pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, t.host_ids.filter((i) => i !== h.id)) }), "Removed"); }
     });
-    bindEvHours(h);
+    bindEvHours(h); bindEvNotice(h);
     const jg = document.getElementById("m_join_go");
     if (jg) jg.onclick = () => { const t = D.types.find((x) => x.id === +document.getElementById("m_join").value); pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, [...t.host_ids, h.id]) }), "Added"); };
     bindQuickLinks();
