@@ -96,6 +96,12 @@
   .times button { padding:11px 8px; border:1px solid var(--line); border-radius:var(--r); color:var(--fg); background:var(--surface); font-weight:500; cursor:pointer; font-variant-numeric:tabular-nums; }
   .times button:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
   .times .names { display:block; font-weight:400; font-size:12px; color:var(--muted); }
+  /* office booking (owner, 2026-12-07): busy times are shown so staff can book over them after a warning */
+  .times button.busy { border-style:dashed; background:var(--sunk); color:var(--muted); }
+  .times button.busy:hover { border-color:var(--gold); color:var(--fg); background:var(--sunk); }
+  .busytag { display:block; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:#8a5d00; font-weight:500; }
+  .staffbar { background:var(--mid); color:var(--iv); border-left:2px solid var(--gold); padding:10px 16px; font-size:13.5px; max-width:1160px; margin:16px auto 0; }
+  .note.warn { background:#fdf3d8; border-left-color:#8a5d00; }
   .dayhead { font:500 20px var(--serif); margin-bottom:10px; }
   .tz { color:var(--muted); font-size:12px; margin-top:12px; }
 
@@ -227,7 +233,7 @@ function summary() {
     <div><dt>Accountant</dt><dd>${who ? `<span class="who">${photo(who, "sm")}<span>${esc(who.name)}${who.title ? `<br><span style="font-weight:400;color:var(--muted);font-size:13px">${esc(who.title)}</span>` : ""}</span></span>` : t ? "Anyone available" : e("—")}</dd></div>
     <div><dt>Date &amp; time</dt><dd>${S.time ? `${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric" }))}<br>${esc(fmt(S.time, { hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}` : e("Choose a time")}</dd></div>
     ${t && t.price_cents && S.mode !== "reschedule" ? `<div><dt>Price</dt><dd>${money(t.price_cents, t.currency)} <span style="font-weight:400;color:var(--muted);font-size:13px">paid online</span></dd></div>` : ""}
-  </dl>${S.params.t ? `<div class="note">Private one-time link: it works for one booking.</div>` : ""}</div>`;
+  </dl>${S.params.t ? `<div class="note">${S.staff ? "Office booking for the client: no card payment." : "Private one-time link: it works for one booking."}</div>` : ""}</div>`;
 }
 function fail(msg) {
   steps("none"); setHero("Book an appointment", "");
@@ -258,7 +264,8 @@ function showUsed(b) {
 function showServices() {
   S.step = "service"; S.type = null; S.time = null; S.host = "any"; S.pickHost = "any";
   steps("service");
-  setHero("Book your appointment", S.linkT ? "This private link works for one booking." : "Choose a service, an accountant and a time.");
+  if (S.staff) setHero("Book for " + ((S.prefill && S.prefill.name) || "the client"), "Office booking: choose the appointment, the accountant and a time. No card payment.");
+  else setHero("Book your appointment", S.linkT ? "This private link works for one booking." : "Choose a service, an accountant and a time.");
   layout(`<h2>What can we help you with?</h2><p class="lead">Choose what fits best and we'll show the right appointment.</p>
     <div class="svc">${S.choices.map((t) => `<button data-slug="${esc(t.slug)}"><h3>${esc(t.client_answer || t.name)}</h3><span class="go">Select</span>
       <div><div class="meta">${esc(t.name)} · ${t.duration_min} minutes${t.price_cents ? " · " + money(t.price_cents, t.currency) : ""}</div>${t.description ? `<div style="margin-top:4px">${esc(t.description)}</div>` : ""}</div></button>`).join("")}</div>`, false);
@@ -270,7 +277,8 @@ async function start(params) {
   S.params = params; S.slots = {}; S.loaded.clear(); S.day = null; S.time = null; S.pickHost = "any"; S.host = "any";
   const j = await api({ a:"type", ...params });
   if (j.used) return showUsed(j.booking);
-  if (j.choose) { S.anyLink = true; S.linkT = params.t; S.choices = j.services; S.prefill = j.prefill; return showServices(); }
+  if (j.choose) { S.anyLink = true; S.linkT = params.t; S.choices = j.services; S.prefill = j.prefill; S.staff = !!j.staff; return showServices(); }
+  S.staff = !!j.staff; S.override = false;
   S.type = j.type; S.texts = !!j.texts; S.office = j.office_address; TZ = j.timezone; S.prefill = j.prefill; S.hosts = j.hosts || [];
   if (params.c) {
     S.mode = "reschedule"; S.booking = j.booking;
@@ -280,7 +288,8 @@ async function start(params) {
     if (S.hosts.some((h) => h.id === j.booking.host_id)) S.host = String(j.booking.host_id);
     return showTime();
   }
-  setHero(params.t ? "Book your appointment" : "Book a " + S.type.name.toLowerCase(), params.t ? "This private link works for one booking."
+  if (S.staff) setHero("Book for " + ((S.prefill && S.prefill.name) || "the client"), "Office booking: busy times are shown too, and you'll be asked to confirm. No card payment. The client gets the confirmation email.");
+  else setHero(params.t ? "Book your appointment" : "Book a " + S.type.name.toLowerCase(), params.t ? "This private link works for one booking."
     : "Pick an accountant and a time." + (S.type.price_cents ? " Paid online by card when you book." : ""));
   if (S.hosts.length === 1) { S.host = String(S.hosts[0].id); return showTime(); }
   if (q.get("with") && S.hosts.some((h) => String(h.id) === q.get("with"))) { S.host = q.get("with"); return showTime(); }
@@ -342,7 +351,8 @@ function renderTime() {
       <p class="tz">Times are in Eastern Time (Toronto).</p>
     </div><div>
       ${S.day ? `<div class="dayhead">${esc(dayFmt(S.day, { weekday:"long", month:"long", day:"numeric" }))}</div>
-        <div class="times">${times.map(([t, ids]) => `<button data-time="${t}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${many ? `<span class="names">${esc(ids.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`).join("") || `<p class="lead">No times this day.</p>`}</div>`
+        <div class="times">${times.map(([t, ids, busy]) => { const free = slotFree(ids); const show = free ? ids : (busy || []);
+          return `<button data-time="${t}" class="${free ? "" : "busy"}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${free ? "" : `<span class="busytag">Busy</span>`}${many ? `<span class="names">${esc(show.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`; }).join("") || `<p class="lead">No times this day.</p>`}</div>`
       : `<p class="lead">${Object.keys(S.slots).length ? "Pick a green day to see times." : "No open times this month. Try the next month."}</p>`}
     </div></div>`);
   const back = document.getElementById("back");
@@ -352,7 +362,16 @@ function renderTime() {
   main.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => { S.day = b.dataset.day; const [yy, mm] = S.day.split("-").map(Number); S.month = new Date(Date.UTC(yy, mm - 1, 1)); renderTime(); });
   main.querySelectorAll("[data-time]").forEach((b) => b.onclick = () => {
     S.time = b.dataset.time;
-    const ids = (slotList(S.day).find(([t]) => t === S.time) || [, []])[1];
+    const entry = slotList(S.day).find(([t]) => t === S.time) || [, [], []];
+    let ids = entry[1];
+    S.override = false;
+    if (S.staff && !slotFree(ids)) {
+      // office booking over another appointment: warn and ask (owner, 2026-12-07)
+      const busy = S.host !== "any" ? [+S.host] : (entry[2] || []);
+      const names = busy.map((i) => (hostById(i) || {}).name).filter(Boolean).join(", ") || "The accountant";
+      if (!confirm(`${names} ${busy.length > 1 ? "each have" : "already has"} another appointment at ${fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }).replace(/\.$/, "")}.\n\nBook anyway?`)) { S.time = null; return; }
+      S.override = true; ids = busy;
+    }
     if (S.host !== "any") { S.pickHost = S.host; return S.mode === "reschedule" ? showMove() : showForm(); }
     if (ids.length > 1) return showWho(ids);
     S.pickHost = String(ids[0]); S.mode === "reschedule" ? showMove() : showForm();
@@ -367,10 +386,12 @@ async function changeMonth(n) {
   if (first) S.day = first;
   renderTime();
 }
+/** A time is free when the chosen accountant (or, for "Anyone", someone) is free then. */
+function slotFree(ids) { return S.host !== "any" ? ids.includes(+S.host) : ids.length > 0; }
 function showWho(ids) {
   S.step = "who"; steps("who");
   layout(`<button class="back" id="back">‹ Choose a different time</button>
-    <h2>Who would you like to meet with?</h2><p class="lead">These accountants are free on ${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }))}.</p>
+    <h2>Who would you like to meet with?</h2><p class="lead">These accountants are ${S.override ? "busy" : "free"} on ${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }))}.</p>
     <div class="people"><button class="person any" data-p="any"><span class="ph">★</span><b>No preference</b><span class="t">Whoever is free</span></button>
     ${ids.map((i) => { const h = hostById(i); return `<button class="person" data-p="${i}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`; }).join("")}</div>`);
   document.getElementById("back").onclick = () => { S.time = null; renderTime(); };
@@ -383,20 +404,21 @@ function showForm(error) {
   const t = S.type;
   const locs = t.locations.map((l, i) => `<label><input type="radio" name="loc" value="${l}" ${i === 0 ? "checked" : ""}><span><b>${LOC[l][0]}</b><br><span style="color:var(--muted);font-size:14px">${esc(l === "office" ? S.office : LOC[l][1])}</span></span></label>`).join("");
   layout(`<button class="back" id="back">‹ Choose a different time</button>
-    <h2>Your details</h2><p class="lead">We'll send your confirmation to this email.</p>
+    <h2>${S.staff ? "Client's details" : "Your details"}</h2><p class="lead">${S.staff ? "The confirmation goes to the client at this email." : "We'll send your confirmation to this email."}</p>
+    ${S.override ? `<div class="note warn" style="margin:0 0 6px">This time is booked over another appointment.</div>` : ""}
     <form id="f" novalidate>
       <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
       <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
-      <label for="phone">Phone *</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
+      <label for="phone">Phone${S.staff ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional; needed for a phone call)</span>` : " *"}</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
       ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me reminders at this number <span style="color:var(--muted)">(24 hours and 1 hour before)</span></span></label>` : ""}
       <label>How would you like to meet? *</label><div class="locs">${locs}</div>
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
       <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <div class="note">Please don't type your SIN or other ID numbers here. If we need documents, we'll ask you to use our secure <a href="https://upload.mmtax.ca/">Client Portal</a>.</div>
       <div class="err" id="err">${esc(error || "")}</div>
-      <button class="btn" id="go">${t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
+      <button class="btn" id="go">${S.staff ? "Book appointment" : t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
     </form>`);
-  if (S.prefill) { if (S.prefill.name) document.getElementById("name").value = S.prefill.name; if (S.prefill.email) document.getElementById("email").value = S.prefill.email; }
+  if (S.prefill) { if (S.prefill.name) document.getElementById("name").value = S.prefill.name; if (S.prefill.email) document.getElementById("email").value = S.prefill.email; if (S.prefill.phone) document.getElementById("phone").value = S.prefill.phone; }
   // tidy a Canadian/US number when the client leaves the box: 9055551234 → (905) 555-1234
   const ph = document.getElementById("phone");
   ph.onblur = () => { const d = ph.value.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); if (!ph.value.trim().startsWith("+") && d.length === 10) ph.value = `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`; };
@@ -422,12 +444,18 @@ async function submit(e) {
     location:document.querySelector("[name=loc]:checked").value, sms_ok:!!document.getElementById("sms_ok")?.checked, ft:Date.now() - S.shownAt };
   if (body.name.length < 2) return err.textContent = "Please enter your full name.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
-  if (!body.phone) return err.textContent = "Please enter your phone number.";
-  if (!validPhone(body.phone)) return err.textContent = "Please enter a valid phone number, for example (905) 555-1234.";
+  if (S.staff) body.override = S.override ? "1" : "";
+  if (!body.phone && !S.staff) return err.textContent = "Please enter your phone number.";
+  if (body.phone && !validPhone(body.phone)) return err.textContent = "Please enter a valid phone number, for example (905) 555-1234.";
   if (body.sms_ok && /^\+(?!1)/.test(body.phone)) return err.textContent = "Text reminders go only to Canadian or US mobile numbers. Untick the box or enter one.";
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
   try {
-    const j = await api({}, body);
+    let j = await api({}, body);
+    if (j.busy) {
+      // someone booked this time in the meantime: same warning, then book over it if staff confirm
+      if (!confirm(j.message)) { btn.disabled = false; btn.textContent = label; return; }
+      j = await api({}, { ...body, override:"1" });
+    }
     if (j.payment_url) {
       btn.textContent = "Opening secure payment…";
       if (!EMBED) { location.href = j.payment_url; return; }
@@ -437,7 +465,7 @@ async function submit(e) {
         <a class="btn" href="${esc(j.payment_url)}" target="_top">Continue to secure payment</a></div>`;
       return;
     }
-    done(j.booking, "You're booked!", j.emailed !== false);
+    done(j.booking, S.staff ? "Booked for the client" : "You're booked!", j.emailed !== false);
   } catch (ex) {
     if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
     btn.disabled = false; btn.textContent = label; err.textContent = ex.message;
@@ -474,12 +502,12 @@ function calLinks(b) {
   return `<div class="cals"><a href="${g}" target="_blank" rel="noopener">+ Google Calendar</a><a href="${o}" target="_blank" rel="noopener">+ Outlook</a></div>`;
 }
 function done(b, title, emailed = true) {
-  S.step = "done"; steps("done"); setHero(title, emailed ? "A confirmation is on its way to your inbox." : "Please keep these details. We'll see you then.");
+  S.step = "done"; steps("done"); setHero(title, S.staff ? (emailed ? "The client gets the confirmation email now. You can close this tab." : "Saved. Email confirmations aren't switched on yet.") : emailed ? "A confirmation is on its way to your inbox." : "Please keep these details. We'll see you then.");
   const h = S.hosts.find((x) => x.name === b.host);
   layout(`<div class="done"><div class="check">✓</div><h2>${esc(title)}</h2>
     <div class="box">${h ? `<div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${photo(h, "sm")}<b>${esc(b.host)}</b></div>` : `<div><b>With ${esc(b.host)}</b></div>`}
       <div class="ir">${ic("doc")}<span>${esc(b.type)} · ${b.duration_min} min</span></div><div class="ir">${ic("cal")}<span>${esc(b.when)}</span></div><div class="ir">${ic("pin")}<span>${esc(b.location)}</span></div>${b.paid ? `<div class="ir">${ic("card")}<span>Paid ${esc(b.paid)}</span></div>` : ""}</div>
-    <p style="color:var(--muted)">${emailed ? `Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.` : `Please save this appointment with the calendar buttons below. Email confirmations aren't switched on yet.`}</p>
+    <p style="color:var(--muted)">${emailed && S.staff ? `Confirmation sent to <b>${esc(b.email)}</b>. It's also on ${esc(b.host)}'s Outlook calendar.` : emailed ? `Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.` : `Please save this appointment with the calendar buttons below. Email confirmations aren't switched on yet.`}</p>
     ${calLinks(b)}
     <div class="note" style="text-align:left;max-width:520px;margin:20px auto 0">Have documents for us? Upload them securely through our <a href="https://upload.mmtax.ca/">Client Portal</a>. Please don't send them by email.</div>
     <p style="margin-top:20px"><a href="?reschedule=${encodeURIComponent(b.cancel)}">Reschedule</a> &nbsp;·&nbsp; <a href="?cancel=${encodeURIComponent(b.cancel)}">Cancel</a></p></div>`, false);
