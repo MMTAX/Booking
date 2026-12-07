@@ -367,7 +367,7 @@ function eventsView() {
       <div class="chk">${Object.entries(LOC).map(([k,l]) => `<label><input type="checkbox" class="f_loc" value="${k}" ${t.locations.includes(k)?"checked":""}> ${l}${k==="office" ? ` <span class="muted small">(${esc(D.settings.office_address)})</span>` : ""}${k==="zoom" && !D.zoom_connected ? ` <span class="muted small">(clients see it once Zoom is connected)</span>` : ""}</label>`).join("")}</div>
       <h3>Who takes this appointment?</h3>
       <div class="chk">${D.hosts.filter((h) => h.active || t.host_ids.includes(h.id)).map((h) => `<label><input type="checkbox" class="f_host" value="${h.id}" ${t.host_ids.includes(h.id)?"checked":""}> ${esc(h.name)}</label>`).join("")}</div>
-      <p class="small muted">Clients can pick one of these people, or “Anyone available”.</p>
+      <p class="small muted">Clients can pick one of these people, or “Anyone available”. Each person's hours for this event are set on their page under <b>Team</b> (their working hours, unless they set own hours for this event).</p>
       <h3>Description</h3><textarea id="f_description" placeholder="Shown to clients (optional)">${esc(t.description)}</textarea>
       <h3>Visibility</h3>
       <div class="chk"><label style="display:none"><input type="checkbox" id="f_is_public" ${t.is_public?"checked":""}> Offer on “Any service” links you send</label>
