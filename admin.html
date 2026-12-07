@@ -209,7 +209,7 @@ function render() {
   const [title, sub] = titles[tab];
   const dark = document.documentElement.dataset.theme === "dark";
   root.innerHTML = `<div class="shell"><aside class="side">
-    <a class="brand" href="#" data-home="1"><img src="${LOGO}" alt="MMTAX" width="60" height="46"><span class="brandtext"><strong>MMTAX</strong><span>Booking admin</span></span></a>
+    <a class="brand" href="${CRM_URL}/dashboard" title="Open the MMTAX CRM (Dashboard)"><img src="${LOGO}" alt="MMTAX" width="60" height="46"><span class="brandtext"><strong>MMTAX</strong><span>Booking admin</span></span></a>
     <nav class="sidenav">${groups.map(([g, items]) => `<div class="navgroup"><div class="navtitle">${g}</div>${items.map(([k, l, n]) => `<button data-tab="${k}" class="${tab===k?"on":""}">${navIcon(k)}${l}${n ? `<span class="count">${n}</span>` : ""}</button>`).join("")}</div>`).join("")}
       <div class="navgroup"><div class="navtitle">Links</div><a href="${BOOK_URL}" target="_blank">${navIcon("links").replace(ICONS.links, '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}Booking page ↗</a></div></nav>
     <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
@@ -219,7 +219,7 @@ function render() {
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; render(); });
   document.getElementById("out").onclick = async (e) => { e.preventDefault(); try { await api("logout", {}); } catch {} token = ""; store.set("bk_admin", ""); store.set("bk_admin_name", ""); showLogin(); };
   document.getElementById("theme").onclick = () => { const d = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = d; try { localStorage.setItem("bk_theme", d); } catch {} render(); };
-  root.querySelector("[data-home]").onclick = (e) => { e.preventDefault(); tab = "today"; editing = null; editingHost = null; render(); };
+  // owner, 2026-12-07: "if we click the logo, we want to open the CRM on Dashboard page" (the "Today" menu item still opens Today)
   ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks })[tab]();
 }
 
