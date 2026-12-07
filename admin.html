@@ -503,6 +503,56 @@ const hoursSummary = (wh) => {
     if (g && g.k === k && order.indexOf(d) === order.indexOf(g.last) + 1) g.last = d; else groups.push({ k, first:d, last:d }); }
   return groups.length ? groups.map((g) => (g.first === g.last ? short[g.first] : short[g.first] + "–" + short[g.last]) + " " + g.k).join(" · ") : "No hours set";
 };
+// ---------- Hours for one event (owner, 2026-12-07: "can you add in each member an option to customize the hours based on
+// the event type, for example: firas: in the personal tax want to open all day, another want to open 5 days") ----------
+// Default: the person's working hours. Own hours replace them for that event only; days off, office holidays and the
+// person's Outlook busy times still apply.
+let evHours = null; // { type_id, wh } while the editor is open
+const evHoursOf = (typeId, hostId) => ((D.event_hours || []).find((x) => x.event_type_id === typeId && x.host_id === hostId) || {}).weekly_hours || null;
+const copyWh = (wh) => JSON.parse(JSON.stringify(wh || {}));
+function evHoursEditor(t, h) {
+  const order = [1,2,3,4,5,6,0], wh = evHours.wh, first = esc((h.name || "").split(" ")[0]);
+  return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px">
+    <b>${first}'s hours for “${esc(t.name)}”</b>
+    <p class="small muted" style="margin:4px 0 8px">Clients can book ${first} for this event only inside these hours. ${first}'s days off, office holidays and busy times in Outlook still block time.</p>
+    <div class="row" style="margin-bottom:8px"><span class="small muted">Quick fill:</span>
+      <button class="btn sec sm" data-evq="work">Same as working hours</button><button class="btn sec sm" data-evq="5d">Mon–Fri 9–5</button><button class="btn sec sm" data-evq="all">Every day 8 am – 8 pm</button><button class="btn sec sm" data-evq="none">Clear all</button></div>
+    <table class="daygrid">${order.map((d) => `<tr><td>${DAYS[d]}</td><td>${(wh[d] || []).map((r, i) =>
+      `<span class="range"><input type="time" data-evd="${d}" data-evi="${i}" data-evk="0" value="${r[0]}">–<input type="time" data-evd="${d}" data-evi="${i}" data-evk="1" value="${r[1]}"><button class="x" data-evrm="${d}:${i}" title="Remove">✕</button></span>`).join("") || `<span class="muted">Off</span> `}
+      <button class="btn sec sm" data-evadd="${d}">+ Add hours</button></td></tr>`).join("")}</table>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="ev_save">Save hours for this event</button>
+      ${evHoursOf(t.id, h.id) ? `<button class="btn sec sm" id="ev_reset">Use working hours again</button>` : ""}<button class="btn sec sm" id="ev_cancel">Cancel</button></div></div>`;
+}
+function bindEvHours(h) {
+  root.querySelectorAll("[data-evh]").forEach((b) => b.onclick = () => {
+    const id = +b.dataset.evh;
+    evHours = evHours && evHours.type_id === id ? null : { type_id:id, wh:copyWh(evHoursOf(id, h.id) || h.weekly_hours) };
+    render();
+  });
+  if (!evHours) return;
+  const wh = evHours.wh;
+  root.querySelectorAll("input[data-evd]").forEach((i) => i.onchange = () => { wh[i.dataset.evd][+i.dataset.evi][+i.dataset.evk] = i.value; });
+  root.querySelectorAll("[data-evadd]").forEach((b) => b.onclick = () => { const d = b.dataset.evadd; (wh[d] = wh[d] || []).push(["09:00","17:00"]); render(); });
+  root.querySelectorAll("[data-evrm]").forEach((b) => b.onclick = () => { const [d, i] = b.dataset.evrm.split(":"); wh[d].splice(+i, 1); render(); });
+  root.querySelectorAll("[data-evq]").forEach((b) => b.onclick = () => {
+    const q = b.dataset.evq, n = {};
+    if (q === "work") Object.assign(n, copyWh(h.weekly_hours));
+    if (q === "5d") for (const d of [1,2,3,4,5]) n[d] = [["09:00","17:00"]];
+    if (q === "all") for (let d = 0; d < 7; d++) n[d] = [["08:00","20:00"]];
+    evHours.wh = n; render();
+  });
+  const t = D.types.find((x) => x.id === evHours.type_id);
+  document.getElementById("ev_cancel").onclick = () => { evHours = null; render(); };
+  document.getElementById("ev_save").onclick = () => {
+    const clean = {}; for (let d = 0; d < 7; d++) clean[d] = (wh[d] || []).filter((r) => r[0] && r[1]);
+    if (!Object.values(clean).some((v) => v.length) && !confirm(`No hours at all: clients won't be able to book ${h.name.split(" ")[0]} for “${t.name}”. Save anyway?`)) return;
+    pendingHost = h.id; evHours = null;
+    act(() => api("save_event_hours", { event_type_id:t.id, host_id:h.id, weekly_hours:clean }), "Hours saved for " + t.name);
+  };
+  const r = document.getElementById("ev_reset");
+  if (r) r.onclick = () => { pendingHost = h.id; evHours = null; act(() => api("save_event_hours", { event_type_id:t.id, host_id:h.id, weekly_hours:null }), "Back to working hours"); };
+}
+
 function teamView() {
   if (editingHost) {
     const h = editingHost, order = [1,2,3,4,5,6,0];
@@ -512,16 +562,20 @@ function teamView() {
     const others = h.id ? D.types.filter((t) => !t.host_ids.includes(h.id) && t.active) : [];
     const eventsCard = h.id ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${first}'s events</h2>
       <div class="row"><button class="btn" id="m_new_solo">+ New event just for ${first}</button><button class="btn sec" id="m_new_team">+ New team event</button></div></div>
-      ${mine.length ? `<table style="margin-top:12px"><tr><th>Event</th><th>Who</th><th>Length</th><th>Status</th><th></th></tr>${mine.map((t) => {
+      ${mine.length ? `<table style="margin-top:12px"><tr><th>Event</th><th>Who</th><th>Length</th><th>Hours</th><th>Status</th><th></th></tr>${mine.map((t) => {
         const solo = t.host_ids.length === 1;
+        const own = evHoursOf(t.id, h.id);
         const with_ = t.host_ids.filter((i) => i !== h.id).map((i) => esc(hostName(i).split(" ")[0])).join(", ");
         return `<tr><td><button class="namelink" data-medit="${t.id}">${esc(t.name)}</button></td>
         <td>${solo ? `<span class="pill p-blue">Only ${first}</span>` : `<span class="pill p-ok">Team</span> <span class="small muted">with ${with_}</span>`}</td>
         <td>${t.duration_min} min</td>
+        <td class="small">${own ? `<span class="pill p-warn">Own hours</span><div class="muted" style="margin-top:3px">${esc(hoursSummary(own))}</div>` : `<span class="muted">Working hours</span>`}
+          <div><button class="namelink small" data-evh="${t.id}">${own ? "Change" : "Set hours for this event"}</button></div></td>
         <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
         <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${solo ? h.id : ""}">Open link</button>${!solo ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${h.id}" title="Open link that books only ${first}">Open link for ${first} only</button>` : ""}`
           : `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}`) : ""}
-          <button class="btn sec sm" data-medit="${t.id}">Edit</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
+          <button class="btn sec sm" data-medit="${t.id}">Edit</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>
+        ${evHours && evHours.type_id === t.id ? `<tr><td colspan="6">${evHoursEditor(t, h)}</td></tr>` : ""}`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
       ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
     return `<div class="crumb"><button class="namelink" id="h_crumb">‹ Team</button></div>${eventsCard}<div class="card"><h2>${h.id ? esc(h.name) + " — details &amp; hours" : "Add a team member"}</h2>
       <div class="grid"><div><label>Name</label><input id="h_name" value="${esc(h.name)}"></div>
@@ -546,7 +600,7 @@ function teamView() {
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Team (${D.hosts.filter((h) => h.active).length} active)</h2><button class="btn" id="h_new">+ Add team member</button></div>
     <table style="margin-top:12px"><tr><th>Name</th><th>Hours</th><th>Appointments</th><th>Upcoming</th><th></th></tr>
     ${D.hosts.map((h) => `<tr style="${h.active ? "" : "opacity:.55"}"><td><div class="who">${avatar(h)}<div><button class="namelink" data-hedit="${h.id}">${esc(h.name)}</button>${h.active ? "" : ` <span class="pill p-off">Inactive</span>`}${h.title ? `<div class="small">${esc(h.title)}</div>` : ""}<div class="small muted">${esc(h.email)}${h.calendar_mailbox !== h.email ? " · calendar: " + esc(h.calendar_mailbox) : ""}</div></div></div></td>
-      <td class="small">${esc(hoursSummary(h.weekly_hours))}</td>
+      <td class="small">${esc(hoursSummary(h.weekly_hours))}${(D.event_hours || []).filter((x) => x.host_id === h.id).map((x) => `<div class="muted">${esc((D.types.find((t) => t.id === x.event_type_id) || {}).name || "")}: own hours</div>`).join("")}</td>
       <td class="small">${D.types.filter((t) => t.host_ids.includes(h.id)).map((t) => esc(t.name)).join(", ") || "—"}</td>
       <td>${h.upcoming}</td>
       <td class="row"><button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
@@ -579,8 +633,8 @@ function bindTeam() {
   root.querySelectorAll("input[data-d]").forEach((i) => i.onchange = () => { h.weekly_hours[i.dataset.d][+i.dataset.i][+i.dataset.k] = i.value; });
   root.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => { keep(); const d = b.dataset.add; (h.weekly_hours[d] = h.weekly_hours[d] || []).push(["09:00","17:00"]); render(); });
   root.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { keep(); const [d,i] = b.dataset.rm.split(":"); h.weekly_hours[d].splice(+i, 1); render(); });
-  document.getElementById("h_back").onclick = () => { editingHost = null; render(); };
-  document.getElementById("h_crumb").onclick = () => { editingHost = null; render(); };
+  document.getElementById("h_back").onclick = () => { editingHost = null; evHours = null; render(); };
+  document.getElementById("h_crumb").onclick = () => { editingHost = null; evHours = null; render(); };
   if (h.id) {
     const solo = document.getElementById("m_new_solo"), team = document.getElementById("m_new_team");
     solo.onclick = () => openEvent({ ...blankType(), host_ids:[h.id], name:"" }, h.id);
@@ -592,6 +646,7 @@ function bindTeam() {
       const t = D.types.find((x) => x.id === +b.dataset.mrm);
       if (confirm(`Remove ${h.name} from “${t.name}”? Clients won't be able to book ${h.name.split(" ")[0]} for it anymore.`)) { pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, t.host_ids.filter((i) => i !== h.id)) }), "Removed"); }
     });
+    bindEvHours(h);
     const jg = document.getElementById("m_join_go");
     if (jg) jg.onclick = () => { const t = D.types.find((x) => x.id === +document.getElementById("m_join").value); pendingHost = h.id; act(() => api("save_type", { type:typeBody(t, [...t.host_ids, h.id]) }), "Added"); };
     bindQuickLinks();
