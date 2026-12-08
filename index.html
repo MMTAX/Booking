@@ -551,6 +551,9 @@ async function showUnpaid(c) {
 async function route() {
   const p = new URLSearchParams(location.search);
   try {
+    // short links in texts (owner, 2026-12-08: "when we add links in the text, become too long"): ?go=<code> goes on to the
+    // real address (change or cancel, the Teams or Zoom meeting, the Google review page)
+    if (p.get("go")) { main.innerHTML = `<p class="lead" style="text-align:center;padding:40px 0">Opening…</p>`; const j = await api({ a:"go", code:p.get("go") }); if (j.url && /^https?:\/\//i.test(j.url)) return location.replace(j.url); throw new Error(j.error || "This link isn't valid anymore."); }
     if (p.get("paid")) await showPaid(p.get("paid"));
     else if (p.get("unpaid")) await showUnpaid(p.get("unpaid"));
     else if (p.get("reschedule")) await start({ c:p.get("reschedule") });

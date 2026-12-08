@@ -515,12 +515,14 @@ let msgEdit = null; // the message being edited: { id, channel, kind, n, unit, s
 const FILL = [["first_name","Client's first name","Sam"],["name","Client's full name","Sam Client"],["service","Appointment","Income Tax Review"],
   ["accountant","Accountant","Firas Maasarani"],["date","Date","Thursday, December 10"],["time","Time","10:00 a.m."],["when","Date and time, short","Thu, Dec 10, 10:00 a.m."],
   ["length","Length","30 minutes"],["where","Where (We'll call you / At our office: … / On Microsoft Teams:)","On Microsoft Teams:"],
-  ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=…"],
-  ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=…"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""]];
+  ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=7cvswgABCDEFGHIJKLMNOPQR"],
+  ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=7cvswgABCDEFGHIJKLMNOPQR"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""]];
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
 const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
-function smsPreview(body, stop = true) { let t = fillSample(body).replace(/\s+/g, " ").trim(); if (stop && !/\bSTOP\b/i.test(t)) t += " Reply STOP to opt out."; return t; }
+// owner, 2026-12-08: no "Reply STOP" line, and long web addresses become short MMTAX links (as the real texts do)
+const SHORT_SAMPLE = () => "https://booking.mmtax.ca?go=k3f9a2";
+function smsPreview(body) { return fillSample(body).replace(/\s+/g, " ").trim().replace(/https?:\/\/[^\s]+/g, (u) => { const tail = (u.match(/[.,;:!?)]+$/) || [""])[0]; const core = u.slice(0, u.length - tail.length); return (core.length > 40 ? SHORT_SAMPLE() : core) + tail; }); }
 function emailPreview(subject, body) {
   let b = String(body || ""); if (!b.includes("{details}")) b += "\n\n{details}"; if (!b.includes("{links}")) b += "\n\n{links}";
   const blocks = b.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => x === "{details}"
@@ -541,7 +543,7 @@ function msgEditor(m) {
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
       ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Not sent to no-shows.</div>` : ""}
-      <div class="small muted" style="margin-top:6px">${sms ? (m.kind === "confirm" ? "The confirmation text is sent as written (no “Reply STOP” line)." : "“Reply STOP to opt out.” is added if the text doesn't have STOP (texting rules).") : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
+      <div class="small muted" style="margin-top:6px">${sms ? "Long web addresses (change or cancel, Teams, Zoom, your review link) are sent as short MMTAX links, like in the preview." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
       ${m.id && m.kind === "reminder" ? `<button class="btn danger sm" id="mg_del">Remove this reminder</button>` : ""}</div></div>`;
@@ -590,8 +592,8 @@ function bindMessages() {
     m.body = el("mg_body").value; if (el("mg_subject")) m.subject = el("mg_subject").value;
     if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; m.active = el("mg_active").checked; }
     if (el("mg_ask")) m.ask_confirm = el("mg_ask").checked;
-    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body, m.kind !== "confirm")) : emailPreview(m.subject, m.body);
-    if (m.channel === "sms") { const n = smsPreview(m.body, m.kind !== "confirm").length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
+    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body);
+    if (m.channel === "sms") { const n = smsPreview(m.body).length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
   };
   ["mg_body","mg_subject","mg_n","mg_unit","mg_active","mg_ask"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
   sync();
