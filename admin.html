@@ -141,6 +141,7 @@ const ICONS = {
   team:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   events:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   links:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  messages:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
   hours:'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4M10 10h4M10 14h4M10 18h4"/>',
 };
 const navIcon = (k) => `<svg class="navicon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
@@ -203,9 +204,9 @@ function render() {
   const now = Date.now();
   const toMark = D.bookings.filter((b) => b.status === "booked" && new Date(b.end_at) < now && !b.attendance).length;
   const groups = [["Bookings", [["today","Today"],["calendar","Calendar"],["bookings","Bookings", toMark]]],
-    ["Setup", [["team","Team"],["events","Event types"],["links","One-time links"],["hours","Office & holidays"]]]];
+    ["Setup", [["team","Team"],["events","Event types"],["links","One-time links"],["hours","Office & holidays"],["messages","Emails & texts"]]]];
   const titles = { today:["Today", new Intl.DateTimeFormat("en-CA", { timeZone:TZ, weekday:"long", month:"long", day:"numeric" }).format(new Date())], calendar:["Calendar","Everyone's bookings, week by week"],
-    bookings:["Bookings","Upcoming and the past 90 days"], team:["Team","People, hours and days off"], events:["Event types","What clients can book"], links:["One-time links","Private links and mass-email links"], hours:["Office & holidays","Office address and days the office is closed"] };
+    bookings:["Bookings","Upcoming and the past 90 days"], team:["Team","People, hours and days off"], events:["Event types","What clients can book"], links:["One-time links","Private links and mass-email links"], hours:["Office & holidays","Office address and days the office is closed"], messages:["Emails & texts","The confirmation and reminders clients get: how many, when, and the wording"] };
   const [title, sub] = titles[tab];
   const dark = document.documentElement.dataset.theme === "dark";
   root.innerHTML = `<div class="shell"><aside class="side">
@@ -215,12 +216,12 @@ function render() {
     <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
     <div class="me"><span class="who-i">${esc((myName || "MMTAX").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="mename">${esc(myName || "MMTAX team")}<span class="muted small">Signed in</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
     <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.zoom_connected || !D.texts_connected ? `<div class="banner b-info"><b>Not connected yet:</b> ${[!D.zoom_connected && "Zoom (Zoom meetings)", !D.texts_connected && "RingCentral (text reminders)"].filter(Boolean).join(" · ")}. They switch on by themselves once their keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
-    ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView })[tab]()}</main></div>`;
-  root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; render(); });
+    ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView, messages:messagesView })[tab]()}</main></div>`;
+  root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; msgEdit = null; render(); });
   document.getElementById("out").onclick = async (e) => { e.preventDefault(); try { await api("logout", {}); } catch {} token = ""; store.set("bk_admin", ""); store.set("bk_admin_name", ""); showLogin(); };
   document.getElementById("theme").onclick = () => { const d = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = d; try { localStorage.setItem("bk_theme", d); } catch {} render(); };
   // owner, 2026-12-07: "if we click the logo, we want to open the CRM on Dashboard page" (the "Today" menu item still opens Today)
-  ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks })[tab]();
+  ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks, messages:bindMessages })[tab]();
 }
 
 // ---------- Today ----------
@@ -487,6 +488,102 @@ function overrideTable(list, attr) {
     <td>${o.intervals.length ? o.intervals.map((r) => r.join("–")).join(", ") : `<span class="pill p-off">Off</span>`}</td><td>${esc(o.note || "")}</td>
     <td><button class="x" data-${attr}="${o.day}">✕</button></td></tr>`).join("")}</table>` : `<p class="muted" style="margin-top:12px">None.</p>`;
 }
+
+// ---------- Emails & texts (owner, 2026-12-08: "creat setting page in the booking to allow me to do the following: setup the
+// email settings (how many reminders, when, what is the content for each reminder); setup for text reminder settings
+// (same email)", and the confirmation email and text too). Fill-in words in {braces} are replaced for each booking. ----------
+let msgEdit = null; // the message being edited: { id, channel, kind, n, unit, subject, body, active }
+const FILL = [["first_name","Client's first name","Sam"],["name","Client's full name","Sam Client"],["service","Appointment","Income Tax Review"],
+  ["accountant","Accountant","Firas Maasarani"],["date","Date","Thursday, December 10"],["time","Time","10:00 a.m."],["when","Date and time, short","Thu, Dec 10, 10:00 a.m."],
+  ["length","Length","30 minutes"],["where","Where (We'll call you / At our office: … / On Microsoft Teams:)","On Microsoft Teams:"],
+  ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=…"],
+  ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=…"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""]];
+const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
+const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
+function smsPreview(body) { let t = fillSample(body).replace(/\s+/g, " ").trim(); if (!/\bSTOP\b/i.test(t)) t += " Reply STOP to opt out."; return t; }
+function emailPreview(subject, body) {
+  let b = String(body || ""); if (!b.includes("{details}")) b += "\n\n{details}"; if (!b.includes("{links}")) b += "\n\n{links}";
+  const blocks = b.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => x === "{details}"
+    ? `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12.5px"><div><span class="muted">What</span> <b>Income Tax Review</b> (30 min)</div><div><span class="muted">With</span> Firas Maasarani</div><div><span class="muted">When</span> <b>Thursday, December 10, 10:00 a.m. EST</b></div><div><span class="muted">Where</span> Microsoft Teams — join the meeting</div></div>`
+    : x === "{links}" ? `<p><a>Reschedule</a> · <a>Cancel</a></p>` : `<p style="margin:6px 0">${esc(fillSample(x)).replace(/\n/g, "<br>")}</p>`).join("");
+  return `<div class="small muted">Subject</div><div style="font-weight:600;margin-bottom:8px">${esc(fillSample(subject).replace(/\s+/g, " "))}</div>${blocks}`;
+}
+function msgEditor(m) {
+  const sms = m.channel === "sms";
+  return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px;margin-top:8px">
+    ${m.kind === "reminder" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
+      <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours before</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days before</option></select>
+      <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>` : ""}
+    <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start"><div>
+      ${sms ? "" : `<label>Subject</label><input id="mg_subject" style="width:100%" value="${esc(m.subject || "")}">`}
+      <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
+      <div class="small muted" id="mg_count"></div>
+      <div class="small muted" style="margin-top:6px">${sms ? "“Reply STOP to opt out.” is added if the text doesn't have STOP (texting rules)." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
+    </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
+      ${m.id && m.kind === "reminder" ? `<button class="btn danger sm" id="mg_del">Remove this reminder</button>` : ""}</div></div>`;
+}
+function messagesView() {
+  const all = D.messages || [];
+  if (!all.length) return `<div class="card"><p class="muted">This page is getting ready. Refresh in a minute.</p></div>`;
+  const list = (channel) => {
+    const items = all.filter((m) => m.channel === channel);
+    const conf = items.find((m) => m.kind === "confirm"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
+    const row = (m) => {
+      const open = msgEdit && msgEdit.id === m.id;
+      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>`;
+      const pill = m.kind === "confirm" ? `<span class="pill p-ok">Always</span>` : m.active ? `<span class="pill p-ok">On</span>` : `<span class="pill p-off">Off</span>`;
+      const line = channel === "email" ? esc(m.subject || "") : esc(m.body.slice(0, 110)) + (m.body.length > 110 ? "…" : "");
+      return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>${label}</b> ${pill}<div class="small muted" style="margin-top:2px">${line}</div></div>
+        ${open ? "" : `<button class="btn sec sm" data-mgedit="${m.id}">Edit</button>`}</div>${open ? msgEditor(msgEdit) : ""}</div>`;
+    };
+    const adding = msgEdit && !msgEdit.id && msgEdit.channel === channel;
+    return `${conf ? row(conf) : ""}${rem.map(row).join("")}
+      ${adding ? `<div style="border-top:1px solid var(--line);padding:10px 0"><b>New reminder</b>${msgEditor(msgEdit)}</div>` : `<div style="border-top:1px solid var(--line);padding-top:10px"><button class="btn sec sm" data-mgadd="${channel}">+ Add ${channel === "sms" ? "text" : "email"} reminder</button></div>`}`;
+  };
+  return `<div class="card"><h2>Emails</h2><p class="small muted" style="margin:0 0 6px">Sent to every client. Reminders skip bookings made too close to the time (for example, a 24-hour reminder needs the booking made at least 12 hours ahead).</p>${list("email")}</div>
+    <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent only to clients who ticked “Text me the confirmation and reminders”.${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
+    <div class="card" style="margin-top:14px"><h2>Fill-in words</h2><p class="small muted" style="margin:0 0 8px">Type these in a subject, message or text; each booking fills them in. Click one to copy it.</p>
+      <div class="chk">${FILL.map(([k, l]) => `<button class="btn sec sm" data-mgcopy="{${k}}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
+      <table style="margin-top:10px">${FILL.map(([k, l]) => `<tr><td class="small"><code>{${k}}</code></td><td class="small muted">${esc(l)}</td></tr>`).join("")}<tr><td class="small"><code>{details}</code>, <code>{links}</code></td><td class="small muted">Emails only: the appointment box; the Reschedule · Cancel links</td></tr></table></div>`;
+}
+function bindMessages() {
+  root.querySelectorAll("[data-mgcopy]").forEach((b) => b.onclick = () => copy(b.dataset.mgcopy));
+  root.querySelectorAll("[data-mgedit]").forEach((b) => b.onclick = () => {
+    const m = D.messages.find((x) => x.id === +b.dataset.mgedit);
+    const days = m.hours_before && m.hours_before % 24 === 0;
+    msgEdit = { id:m.id, channel:m.channel, kind:m.kind, n: m.hours_before ? (days ? m.hours_before / 24 : m.hours_before) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
+    render();
+  });
+  root.querySelectorAll("[data-mgadd]").forEach((b) => b.onclick = () => {
+    const sms = b.dataset.mgadd === "sms";
+    msgEdit = { id:0, channel:b.dataset.mgadd, kind:"reminder", n:2, unit:"d", active:true, subject: sms ? "" : "Reminder: {service} on {when}",
+      body: sms ? "MMTAX reminder: {service} with {accountant} on {when}. {where} {join_link} Change or cancel: {change_link}" : "Hi {first_name},\n\nThis is a reminder of your appointment with MMTAX.\n\n{details}\n\n{links}" };
+    render();
+  });
+  if (!msgEdit) return;
+  const m = msgEdit, el = (id) => document.getElementById(id);
+  const sync = () => {
+    m.body = el("mg_body").value; if (el("mg_subject")) m.subject = el("mg_subject").value;
+    if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; m.active = el("mg_active").checked; }
+    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body);
+    if (m.channel === "sms") { const n = smsPreview(m.body).length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
+  };
+  ["mg_body","mg_subject","mg_n","mg_unit","mg_active"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
+  sync();
+  el("mg_cancel").onclick = () => { msgEdit = null; render(); };
+  el("mg_save").onclick = () => {
+    sync();
+    const hours = m.kind === "reminder" ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
+    if (m.kind === "reminder" && !(hours >= 1 && hours <= 720)) return alert("A reminder goes between 1 hour and 30 days before.");
+    const body = { id:m.id || undefined, channel:m.channel, hours_before:hours, subject:m.subject, body:m.body, active:m.active };
+    msgEdit = null;
+    act(() => api("save_message", body), "Saved");
+  };
+  const del = el("mg_del");
+  if (del) del.onclick = () => { if (!confirm("Remove this reminder? Clients won't get it anymore.")) return; const id = m.id; msgEdit = null; act(() => api("delete_message", { id }), "Removed"); };
+}
+
 function bindHours() {
   document.getElementById("saveOffice").onclick = () => act(() => api("save_settings", { office_address:document.getElementById("office").value }), "Saved");
   bindDayOffForm("o", (day, intervals, note) => api("save_override", { day, intervals, note }),
