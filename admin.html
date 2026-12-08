@@ -499,6 +499,7 @@ const FILL = [["first_name","Client's first name","Sam"],["name","Client's full 
   ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=…"],
   ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=…"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""]];
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
+const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
 function smsPreview(body) { let t = fillSample(body).replace(/\s+/g, " ").trim(); if (!/\bSTOP\b/i.test(t)) t += " Reply STOP to opt out."; return t; }
 function emailPreview(subject, body) {
@@ -511,13 +512,14 @@ function emailPreview(subject, body) {
 function msgEditor(m) {
   const sms = m.channel === "sms";
   return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px;margin-top:8px">
-    ${m.kind === "reminder" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
-      <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours before</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days before</option></select>
+    ${m.kind !== "confirm" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
+      <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option></select>
       <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>` : ""}
     <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start"><div>
       ${sms ? "" : `<label>Subject</label><input id="mg_subject" style="width:100%" value="${esc(m.subject || "")}">`}
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
+      ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Not sent to no-shows.</div>` : ""}
       <div class="small muted" style="margin-top:6px">${sms ? "“Reply STOP to opt out.” is added if the text doesn't have STOP (texting rules)." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
@@ -528,21 +530,21 @@ function messagesView() {
   if (!all.length) return `<div class="card"><p class="muted">This page is getting ready. Refresh in a minute.</p></div>`;
   const list = (channel) => {
     const items = all.filter((m) => m.channel === channel);
-    const conf = items.find((m) => m.kind === "confirm"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
+    const conf = items.find((m) => m.kind === "confirm"), thanks = items.find((m) => m.kind === "thanks"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
     const row = (m) => {
       const open = msgEdit && msgEdit.id === m.id;
-      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>`;
+      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : m.kind === "thanks" ? `Thank you + review <span class="muted small">· ${afterText(m.hours_after)}</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>`;
       const pill = m.kind === "confirm" ? `<span class="pill p-ok">Always</span>` : m.active ? `<span class="pill p-ok">On</span>` : `<span class="pill p-off">Off</span>`;
       const line = channel === "email" ? esc(m.subject || "") : esc(m.body.slice(0, 110)) + (m.body.length > 110 ? "…" : "");
       return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>${label}</b> ${pill}<div class="small muted" style="margin-top:2px">${line}</div></div>
         ${open ? "" : `<button class="btn sec sm" data-mgedit="${m.id}">Edit</button>`}</div>${open ? msgEditor(msgEdit) : ""}</div>`;
     };
     const adding = msgEdit && !msgEdit.id && msgEdit.channel === channel;
-    return `${conf ? row(conf) : ""}${rem.map(row).join("")}
+    return `${conf ? row(conf) : ""}${rem.map(row).join("")}${thanks ? row(thanks) : ""}
       ${adding ? `<div style="border-top:1px solid var(--line);padding:10px 0"><b>New reminder</b>${msgEditor(msgEdit)}</div>` : `<div style="border-top:1px solid var(--line);padding-top:10px"><button class="btn sec sm" data-mgadd="${channel}">+ Add ${channel === "sms" ? "text" : "email"} reminder</button></div>`}`;
   };
   return `<div class="card"><h2>Emails</h2><p class="small muted" style="margin:0 0 6px">Sent to every client. Reminders skip bookings made too close to the time (for example, a 24-hour reminder needs the booking made at least 12 hours ahead).</p>${list("email")}</div>
-    <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent only to clients who ticked “Text me the confirmation and reminders”.${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
+    <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent only to clients who ticked “Text me about this appointment”.${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
     <div class="card" style="margin-top:14px"><h2>Fill-in words</h2><p class="small muted" style="margin:0 0 8px">Type these in a subject, message or text; each booking fills them in. Click one to copy it.</p>
       <div class="chk">${FILL.map(([k, l]) => `<button class="btn sec sm" data-mgcopy="{${k}}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
       <table style="margin-top:10px">${FILL.map(([k, l]) => `<tr><td class="small"><code>{${k}}</code></td><td class="small muted">${esc(l)}</td></tr>`).join("")}<tr><td class="small"><code>{details}</code>, <code>{links}</code></td><td class="small muted">Emails only: the appointment box; the Reschedule · Cancel links</td></tr></table></div>`;
@@ -551,8 +553,8 @@ function bindMessages() {
   root.querySelectorAll("[data-mgcopy]").forEach((b) => b.onclick = () => copy(b.dataset.mgcopy));
   root.querySelectorAll("[data-mgedit]").forEach((b) => b.onclick = () => {
     const m = D.messages.find((x) => x.id === +b.dataset.mgedit);
-    const days = m.hours_before && m.hours_before % 24 === 0;
-    msgEdit = { id:m.id, channel:m.channel, kind:m.kind, n: m.hours_before ? (days ? m.hours_before / 24 : m.hours_before) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
+    const h = m.kind === "thanks" ? m.hours_after : m.hours_before, days = h && h % 24 === 0;
+    msgEdit = { id:m.id, channel:m.channel, kind:m.kind, n: h ? (days ? h / 24 : h) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
     render();
   });
   root.querySelectorAll("[data-mgadd]").forEach((b) => b.onclick = () => {
@@ -574,9 +576,10 @@ function bindMessages() {
   el("mg_cancel").onclick = () => { msgEdit = null; render(); };
   el("mg_save").onclick = () => {
     sync();
-    const hours = m.kind === "reminder" ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
-    if (m.kind === "reminder" && !(hours >= 1 && hours <= 720)) return alert("A reminder goes between 1 hour and 30 days before.");
-    const body = { id:m.id || undefined, channel:m.channel, hours_before:hours, subject:m.subject, body:m.body, active:m.active };
+    const hours = m.kind !== "confirm" ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
+    if (m.kind !== "confirm" && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
+    if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
+    const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" ? hours : null, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
     act(() => api("save_message", body), "Saved");
   };

@@ -410,7 +410,7 @@ function showForm(error) {
       <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
       <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
       <label for="phone">Phone${S.staff ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional; needed for a phone call)</span>` : " *"}</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
-      ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me the confirmation and reminders at this number <span style="color:var(--muted)">(right away, 24 hours and 1 hour before)</span></span></label>` : ""}
+      ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me about this appointment at this number <span style="color:var(--muted)">(confirmation, reminders and a thank-you after the meeting)</span></span></label>` : ""}
       <label>How would you like to meet? *</label><div class="locs">${locs}</div>
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
       <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
