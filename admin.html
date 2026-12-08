@@ -230,30 +230,46 @@ const hostColor = (id) => COLORS[Math.max(0, D.hosts.findIndex((h) => h.id === i
 const avatar = (h, cls = "") => h && h.photo_url ? `<img class="av ${cls}" src="${esc(h.photo_url)}" alt="">` : `<span class="av ${cls}">${esc(String(h?.name || "?").split(/\s+/).map((x) => x[0]).slice(0, 2).join(""))}</span>`;
 const dayKeyTZ = (d) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ }).format(new Date(d));
 const timeOnly = (d) => fmt(d, { hour:"numeric", minute:"2-digit" });
+// owner, 2026-12-08: "on the booking main page "today" each member see only his appointment under today and tomorrow".
+// The signed-in person is matched to a team member by email; someone who isn't on the team sees everyone's.
+const myHost = () => { const e = (D.me && D.me.email) || ""; return e ? D.hosts.find((h) => [h.email, h.calendar_mailbox].some((x) => String(x || "").toLowerCase() === e)) : null; };
 function todayView() {
   const now = Date.now(), today = dayKeyTZ(now), tomorrow = dayKeyTZ(now + 86400000);
   const live = D.bookings.filter((b) => b.status === "booked");
-  const todays = live.filter((b) => dayKeyTZ(b.start_at) === today).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
-  const tomorrows = live.filter((b) => dayKeyTZ(b.start_at) === tomorrow).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
+  const me = myHost(), mine = live.filter((b) => !me || b.host_id === me.id);
+  const todays = mine.filter((b) => dayKeyTZ(b.start_at) === today).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
+  const tomorrows = mine.filter((b) => dayKeyTZ(b.start_at) === tomorrow).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
   const weekEnd = now + 7 * 86400000;
   const week = live.filter((b) => new Date(b.start_at) >= now && new Date(b.start_at) < weekEnd);
   const toMark = live.filter((b) => new Date(b.end_at) < now && !b.attendance);
   const waiting = D.links.filter((l) => !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < now)).length + D.batches.reduce((s, b) => s + (b.total - b.used - b.revoked), 0);
   const item = (b) => { const h = D.hosts.find((x) => x.id === b.host_id); return `<div class="it"><span class="tm">${esc(timeOnly(b.start_at))}</span>
     <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</span></span>
-    <span class="who small">${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
+    <span class="who small">${b.client_confirmed_at ? `<span class="pill p-ok" title="Confirmed${b.client_confirmed_by === "text" ? " by text" : " by " + esc(b.client_confirmed_by || "")}">✓ Confirmed</span> ` : b.confirm_asked_at ? `<span class="pill p-warn">Not confirmed</span> ` : ""}${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
+  // owner, 2026-12-08: "Text "C" to confirm, then in the booking page dashboard add report for who still not confirmed. so in
+  // this case we can contact them to make sure they will attend." Everyone's, so the office can call them.
+  const unconf = live.filter((b) => b.confirm_asked_at && !b.client_confirmed_at && new Date(b.start_at) > now).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
+  const askOn = (D.messages || []).some((m) => m.ask_confirm && m.active);
+  const inboxErr = D.inbox_check && D.inbox_check.last_error;
   // owner FM, 2026-12-02: "can you make it 15 days, 30 days and 45 days … in the same table": one row per person, a
   // column per period (booked appointments only: a cancelled one drops out).
   const SPANS = [7, 15, 30, 45];
   const ahead = (days, hostId) => live.filter((b) => { const t = new Date(b.start_at).getTime(); return t >= now && t < now + days * 86400000 && (hostId == null || b.host_id === hostId); }).length;
   const perHost = D.hosts.filter((h) => h.active).map((h) => ({ h, n:SPANS.map((d) => ahead(d, h.id)) }));
   return `<div class="stats">
-      <div class="stat"><div class="n">${todays.length}</div><div class="l">Appointments today</div></div>
+      <div class="stat"><div class="n">${todays.length}</div><div class="l">${me ? "Your appointments today" : "Appointments today"}</div></div>
       <div class="stat"><div class="n">${week.length}</div><div class="l">In the next 7 days</div></div>
       <div class="stat ${toMark.length ? "warn" : ""}"><div class="n">${toMark.length}</div><div class="l">Past meetings to mark</div></div>
       <div class="stat"><div class="n">${waiting}</div><div class="l">One-time links not used yet</div></div></div>
-    <div class="cols2"><div class="card"><h2>Today</h2>${todays.length ? `<div class="agenda">${todays.map(item).join("")}</div>` : `<p class="muted">No appointments today.</p>`}</div>
-      <div class="card"><h2>Tomorrow</h2>${tomorrows.length ? `<div class="agenda">${tomorrows.map(item).join("")}</div>` : `<p class="muted">Nothing booked for tomorrow yet.</p>`}</div></div>
+    ${askOn || unconf.length ? `<div class="card" style="margin-bottom:14px"><h2>Not confirmed yet ${unconf.length ? `<span class="pill p-warn">${unconf.length}</span>` : ""}</h2>
+      <p class="small muted" style="margin:-4px 0 8px">Clients who got the “Reply C to confirm” text and haven't replied. Call them, then click Mark confirmed. Replies are checked every 5 minutes.</p>
+      ${inboxErr ? `<p><span class="pill p-err">Can't read the replies</span> <span class="small">${esc(inboxErr)}</span></p>` : ""}
+      ${unconf.length ? `<table><tr><th>When</th><th>Client</th><th>Phone</th><th>Appointment</th><th>With</th><th></th></tr>${unconf.map((b) => `<tr>
+        <td style="white-space:nowrap">${esc(fmt(b.start_at, { weekday:"short", month:"short", day:"numeric" }))}, ${esc(timeOnly(b.start_at))}</td><td><b>${esc(b.name)}</b></td>
+        <td style="white-space:nowrap">${b.phone ? `<a href="tel:${esc(b.phone)}">${esc(b.phone)}</a>` : ""}</td><td>${esc(b.type_name)}</td><td>${esc((b.host_name || "").split(" ")[0])}</td>
+        <td><button class="btn sec sm" data-mconf="${b.id}">Mark confirmed</button></td></tr>`).join("")}</table>` : `<p class="muted">Everyone who was asked has confirmed. 👍</p>`}</div>` : ""}
+    <div class="cols2"><div class="card"><h2>${me ? "Your appointments today" : "Today"}</h2>${todays.length ? `<div class="agenda">${todays.map(item).join("")}</div>` : `<p class="muted">No appointments today.</p>`}</div>
+      <div class="card"><h2>${me ? "Your appointments tomorrow" : "Tomorrow"}</h2>${tomorrows.length ? `<div class="agenda">${tomorrows.map(item).join("")}</div>` : `<p class="muted">Nothing booked for tomorrow yet.</p>`}</div></div>
     <div class="cols2"><div class="card"><h2>Upcoming by person</h2><p class="small muted" style="margin:-4px 0 8px">Booked appointments in the next…</p><table><tr><th>Person</th>${SPANS.map((d) => `<th style="text-align:right;white-space:nowrap">${d} days</th>`).join("")}</tr>
       ${perHost.map(({ h, n }) => `<tr><td style="white-space:nowrap"><span class="who">${avatar(h)}<b>${esc(h.name)}</b></span></td>${n.map((x) => `<td style="text-align:right"><b>${x}</b></td>`).join("")}</tr>`).join("")}
       <tr><td class="muted">Everyone</td>${SPANS.map((d) => `<td style="text-align:right" class="muted"><b>${ahead(d)}</b></td>`).join("")}</tr></table></div>
@@ -263,7 +279,10 @@ function todayView() {
         <p class="small muted" style="margin-top:16px">Quick actions</p>
         <div class="row"><button class="btn sec sm" data-go="links">Make a one-time link</button><button class="btn sec sm" data-go="calendar">Open calendar</button><button class="btn sec sm" data-go="team">Days off</button></div></div></div>`;
 }
-function bindToday() { root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); }); }
+function bindToday() {
+  root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); });
+  root.querySelectorAll("[data-mconf]").forEach((b) => b.onclick = () => act(() => api("mark_confirmed", { id:+b.dataset.mconf }), "Marked confirmed"));
+}
 
 // ---------- Calendar ----------
 let calStart = null, calHost = "";
@@ -501,7 +520,7 @@ const FILL = [["first_name","Client's first name","Sam"],["name","Client's full 
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
 const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
-function smsPreview(body) { let t = fillSample(body).replace(/\s+/g, " ").trim(); if (!/\bSTOP\b/i.test(t)) t += " Reply STOP to opt out."; return t; }
+function smsPreview(body, stop = true) { let t = fillSample(body).replace(/\s+/g, " ").trim(); if (stop && !/\bSTOP\b/i.test(t)) t += " Reply STOP to opt out."; return t; }
 function emailPreview(subject, body) {
   let b = String(body || ""); if (!b.includes("{details}")) b += "\n\n{details}"; if (!b.includes("{links}")) b += "\n\n{links}";
   const blocks = b.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => x === "{details}"
@@ -514,13 +533,15 @@ function msgEditor(m) {
   return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px;margin-top:8px">
     ${m.kind !== "confirm" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
       <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option></select>
-      <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>` : ""}
+      <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label>
+      ${sms && m.kind === "reminder" ? `<label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_ask" ${m.ask_confirm ? "checked" : ""}> Ask to reply C to confirm</label>` : ""}</div>
+      ${sms && m.kind === "reminder" ? `<div class="small muted" style="margin:-2px 0 8px">With “Ask to reply C to confirm”, clients who don't reply show on Today under “Not confirmed yet”. Put “Reply C to confirm” in the text.</div>` : ""}` : ""}
     <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start"><div>
       ${sms ? "" : `<label>Subject</label><input id="mg_subject" style="width:100%" value="${esc(m.subject || "")}">`}
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
       ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Not sent to no-shows.</div>` : ""}
-      <div class="small muted" style="margin-top:6px">${sms ? "“Reply STOP to opt out.” is added if the text doesn't have STOP (texting rules)." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
+      <div class="small muted" style="margin-top:6px">${sms ? (m.kind === "confirm" ? "The confirmation text is sent as written (no “Reply STOP” line)." : "“Reply STOP to opt out.” is added if the text doesn't have STOP (texting rules).") : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
       ${m.id && m.kind === "reminder" ? `<button class="btn danger sm" id="mg_del">Remove this reminder</button>` : ""}</div></div>`;
@@ -533,7 +554,7 @@ function messagesView() {
     const conf = items.find((m) => m.kind === "confirm"), thanks = items.find((m) => m.kind === "thanks"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
     const row = (m) => {
       const open = msgEdit && msgEdit.id === m.id;
-      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : m.kind === "thanks" ? `Thank you + review <span class="muted small">· ${afterText(m.hours_after)}</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>`;
+      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : m.kind === "thanks" ? `Thank you + review <span class="muted small">· ${afterText(m.hours_after)}</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>${m.ask_confirm ? ` <span class="pill p-blue">Asks to confirm</span>` : ""}`;
       const pill = m.kind === "confirm" ? `<span class="pill p-ok">Always</span>` : m.active ? `<span class="pill p-ok">On</span>` : `<span class="pill p-off">Off</span>`;
       const line = channel === "email" ? esc(m.subject || "") : esc(m.body.slice(0, 110)) + (m.body.length > 110 ? "…" : "");
       return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>${label}</b> ${pill}<div class="small muted" style="margin-top:2px">${line}</div></div>
@@ -554,7 +575,7 @@ function bindMessages() {
   root.querySelectorAll("[data-mgedit]").forEach((b) => b.onclick = () => {
     const m = D.messages.find((x) => x.id === +b.dataset.mgedit);
     const h = m.kind === "thanks" ? m.hours_after : m.hours_before, days = h && h % 24 === 0;
-    msgEdit = { id:m.id, channel:m.channel, kind:m.kind, n: h ? (days ? h / 24 : h) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
+    msgEdit = { id:m.id, channel:m.channel, kind:m.kind, ask_confirm:!!m.ask_confirm, n: h ? (days ? h / 24 : h) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
     render();
   });
   root.querySelectorAll("[data-mgadd]").forEach((b) => b.onclick = () => {
@@ -568,10 +589,11 @@ function bindMessages() {
   const sync = () => {
     m.body = el("mg_body").value; if (el("mg_subject")) m.subject = el("mg_subject").value;
     if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; m.active = el("mg_active").checked; }
-    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body);
-    if (m.channel === "sms") { const n = smsPreview(m.body).length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
+    if (el("mg_ask")) m.ask_confirm = el("mg_ask").checked;
+    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body, m.kind !== "confirm")) : emailPreview(m.subject, m.body);
+    if (m.channel === "sms") { const n = smsPreview(m.body, m.kind !== "confirm").length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
   };
-  ["mg_body","mg_subject","mg_n","mg_unit","mg_active"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
+  ["mg_body","mg_subject","mg_n","mg_unit","mg_active","mg_ask"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
   sync();
   el("mg_cancel").onclick = () => { msgEdit = null; render(); };
   el("mg_save").onclick = () => {
@@ -579,7 +601,7 @@ function bindMessages() {
     const hours = m.kind !== "confirm" ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
     if (m.kind !== "confirm" && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
     if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
-    const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" ? hours : null, subject:m.subject, body:m.body, active:m.active };
+    const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
     act(() => api("save_message", body), "Saved");
   };
@@ -707,9 +729,9 @@ function teamView() {
         <td class="small">${noticeOf(t.id, h.id) != null ? `<span class="pill p-warn">Own notice</span><div class="muted" style="margin-top:3px">${esc(daysText(noticeOf(t.id, h.id)))}</div>` : `<span class="muted">${esc(eventNoticeText(t))}</span>`}
           <div><button class="namelink small" data-evn="${t.id}">${noticeOf(t.id, h.id) != null ? "Change" : "Set notice"}</button></div></td>
         <td>${t.active ? `<span class="pill p-blue">Links</span>` + (t.on_website ? ` <span class="pill p-ok">Website</span>` : "") : `<span class="pill p-off">Off</span>`}</td>
-        <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${solo ? h.id : ""}">Open link</button>${!solo ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${h.id}" title="Open link that books only ${first}">Open link for ${first} only</button>` : ""}`
-          : `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>${!solo ? `<button class="btn sec sm" data-otl="${t.id}" data-host="${h.id}" title="One-time link that books only ${first}">Link for ${first} only</button>` : ""}`) : ""}
-          <button class="btn sec sm" data-medit="${t.id}" ${!solo ? `title="Changes length, links and other settings for everyone on this event"` : ""}>${solo ? "Edit" : "Edit for everyone"}</button>${!solo ? `<button class="btn danger sm" data-mrm="${t.id}">Remove ${first}</button>` : ""}</td></tr>
+        <td class="row">${t.active ? (t.on_website ? `<button class="btn sec sm" data-open="${esc(t.slug)}" data-host="${solo ? h.id : ""}">Open link</button>`
+          : `<button class="btn sec sm" data-otl="${t.id}" data-host="${solo ? h.id : ""}">One-time link</button>`) : ""}
+          ${solo ? `<button class="btn sec sm" data-medit="${t.id}">Edit</button>` : ""}</td></tr>
         ${evHours && evHours.type_id === t.id ? `<tr><td colspan="7">${evHoursEditor(t, h)}</td></tr>` : ""}${evNotice && evNotice.type_id === t.id ? `<tr><td colspan="7">${evNoticeEditor(t, h)}</td></tr>` : ""}`; }).join("")}</table>` : `<p class="muted" style="margin-top:12px">${first} isn't on any events yet.</p>`}
       ${others.length ? `<div class="row" style="margin-top:14px"><span class="small muted">Add ${first} to a team event:</span><select id="m_join">${others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select><button class="btn sec sm" id="m_join_go">Add</button></div>` : ""}</div>` : "";
     return `<div class="crumb"><button class="namelink" id="h_crumb">‹ Team</button></div>${eventsCard}<div class="card"><h2>${h.id ? esc(h.name) + " — details &amp; hours" : "Add a team member"}</h2>
