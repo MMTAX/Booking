@@ -275,13 +275,13 @@ function todayView() {
       ${perHost.map(({ h, n }) => `<tr><td style="white-space:nowrap"><span class="who">${avatar(h)}<b>${esc(h.name)}</b></span></td>${n.map((x) => `<td style="text-align:right"><b>${x}</b></td>`).join("")}</tr>`).join("")}
       <tr><td class="muted">Everyone</td>${SPANS.map((d) => `<td style="text-align:right" class="muted"><b>${ahead(d)}</b></td>`).join("")}</tr></table></div>
       <div class="card"><h2>Needs attention</h2>
-        ${toMark.length ? `<p><b>${toMark.length}</b> past meeting${toMark.length > 1 ? "s" : ""} not marked as attended or no-show. <button class="btn sm" data-go="bookings">Mark them</button></p>` : `<p class="muted">All past meetings are marked. 👍</p>`}
+        ${toMark.length ? `<p><b>${toMark.length}</b> past meeting${toMark.length > 1 ? "s" : ""} not marked as attended or no-show. <button class="btn sm" data-go="bookings" data-scroll="pastcard">Mark them</button></p>` : `<p class="muted">All past meetings are marked. 👍</p>`}
         ${live.some((b) => b.sync_error && new Date(b.start_at) > now) ? `<p><span class="pill p-warn">Outlook/email issue</span> on some upcoming bookings. <button class="btn sec sm" data-go="bookings">View</button></p>` : ""}
         <p class="small muted" style="margin-top:16px">Quick actions</p>
         <div class="row"><button class="btn sec sm" data-go="links">Make a one-time link</button><button class="btn sec sm" data-go="calendar">Open calendar</button><button class="btn sec sm" data-go="team">Days off</button></div></div></div>`;
 }
 function bindToday() {
-  root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); });
+  root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); const t = b.dataset.scroll && document.getElementById(b.dataset.scroll); if (t) t.scrollIntoView({ behavior:"smooth", block:"start" }); });
   root.querySelectorAll("[data-mconf]").forEach((b) => b.onclick = () => act(() => api("mark_confirmed", { id:+b.dataset.mconf }), "Marked confirmed"));
 }
 
@@ -382,10 +382,10 @@ function bookingsView() {
       ${isPast && b.status === "booked" ? `<button class="btn sec sm" data-att="${b.id}:attended" ${b.attendance === "attended" ? "disabled" : ""}>Attended</button><button class="btn sec sm" data-att="${b.id}:no_show" ${b.attendance === "no_show" ? "disabled" : ""}>No-show</button>` : ""}
       ${b.status !== "pending_payment" ? `<button class="btn sec sm" data-note="${b.id}">${b.staff_note ? "Edit note" : "Note"}</button>` : ""}</td></tr>`).join("");
   const head = `<tr><th>When</th><th>Client</th><th>With</th><th>Where</th><th>Status</th><th></th></tr>`;
-  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Upcoming (${up.length})</h2>
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Upcoming (${up.length})${needMark ? ` <a href="#pastcard" class="small" style="font-weight:500;margin-left:10px">${needMark} past meeting${needMark > 1 ? "s" : ""} to mark ↓</a>` : ""}</h2>
     <select id="bf"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id)===bookingFilter?"selected":""}>${esc(h.name)}</option>`).join("")}</select></div>
     ${up.length ? `<table style="margin-top:12px">${head}${rows(up, false)}</table>` : `<p class="muted">No upcoming bookings.</p>`}</div>
-    <div class="card"><h2>Past 90 days${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
+    <div class="card" id="pastcard"><h2>Past 90 days${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
     <p class="small muted">After each meeting, mark whether the client came. No-shows are flagged the next time that client books.</p>
     ${past.length ? `<table>${head}${rows(past, true)}</table>` : `<p class="muted">Nothing yet.</p>`}</div>`;
 }
