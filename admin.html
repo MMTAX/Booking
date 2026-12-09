@@ -376,10 +376,10 @@ function bookingsView() {
     <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.sms_ok ? ` <span class="pill p-blue" title="Gets text reminders">Texts</span>` : ""}</td>
     <td>${b.status === "cancelled" ? `<span class="pill p-off">Cancelled${b.cancelled_by ? " by " + esc(b.cancelled_by) : ""}</span>` : b.status === "pending_payment" ? "" : `<span class="pill p-ok">Booked</span>`}
       ${pay(b) ? `<div style="margin-top:4px">${pay(b)}</div>` : ""}
-      ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended</span>` : b.attendance === "no_show" ? `<span class="pill p-err">No-show</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
+      ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended${b.attendance_follow_up ? " · follow up" : ""}</span>` : b.attendance === "no_show" ? `<span class="pill p-err">Not attended</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
       ${b.sync_error ? `<div class="small" style="margin-top:4px"><span class="pill p-warn" title="${esc(b.sync_error)}">Outlook/email issue</span></div>` : ""}</td>
     <td class="row">${b.status === "booked" && new Date(b.start_at) > now ? `<button class="btn danger sm" data-cancel="${b.id}">Cancel</button>` : ""}
-      ${isPast && b.status === "booked" ? `<button class="btn sec sm" data-att="${b.id}:attended" ${b.attendance === "attended" ? "disabled" : ""}>Attended</button><button class="btn sec sm" data-att="${b.id}:no_show" ${b.attendance === "no_show" ? "disabled" : ""}>No-show</button>` : ""}
+      ${isPast && b.status === "booked" ? `<button class="btn sec sm" data-att="${b.id}:no_show" ${b.attendance === "no_show" ? "disabled" : ""}>Not attended</button><button class="btn sec sm" data-att="${b.id}:follow" ${b.attendance === "attended" && b.attendance_follow_up ? "disabled" : ""}>Attended – follow up</button><button class="btn sec sm" data-att="${b.id}:attended" ${b.attendance === "attended" && !b.attendance_follow_up ? "disabled" : ""}>Attended – done</button>` : ""}
       ${b.status !== "pending_payment" ? `<button class="btn sec sm" data-note="${b.id}">${b.staff_note ? "Edit note" : "Note"}</button>` : ""}</td></tr>`).join("");
   const head = `<tr><th>When</th><th>Client</th><th>With</th><th>Where</th><th>Status</th><th></th></tr>`;
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Upcoming (${up.length})${needMark ? ` <a href="#pastcard" class="small" style="font-weight:500;margin-left:10px">${needMark} past meeting${needMark > 1 ? "s" : ""} to mark ↓</a>` : ""}</h2>
@@ -398,7 +398,11 @@ function bindBookings() {
     const notify = confirm("Email the client to tell them it's cancelled?\n\nOK = send email · Cancel = don't email");
     act(() => api("cancel_booking", { id:bk.id, notify, refund }), refund ? "Cancelled and refunded" : "Booking cancelled");
   });
-  root.querySelectorAll("[data-att]").forEach((b) => b.onclick = () => { const [id, v] = b.dataset.att.split(":"); act(() => api("set_attendance", { id:+id, attendance:v }), v === "attended" ? "Marked attended" : "Marked no-show"); });
+  root.querySelectorAll("[data-att]").forEach((b) => b.onclick = () => {
+    const [id, v] = b.dataset.att.split(":");
+    if (v === "no_show" && !confirm("Mark as Not attended? The client gets the \"missed appointment\" email (and text, if they ticked texts).")) return;
+    act(() => api("set_attendance", { id:+id, attendance: v === "follow" ? "attended" : v, follow_up: v === "follow" }), v === "no_show" ? "Marked not attended" : v === "follow" ? "Marked attended – follow up" : "Marked attended");
+  });
   root.querySelectorAll("[data-note]").forEach((b) => b.onclick = () => { openNote = +b.dataset.note; render(); document.getElementById("note_" + openNote)?.focus(); });
   root.querySelectorAll("[data-closenote]").forEach((b) => b.onclick = () => { openNote = 0; render(); });
   root.querySelectorAll("[data-savenote]").forEach((b) => b.onclick = () => { const id = +b.dataset.savenote; const note = document.getElementById("note_" + id).value; openNote = 0; act(() => api("set_note", { id, note }), "Note saved"); });
@@ -551,15 +555,15 @@ const FILL = [["first_name","Client's first name","Sam"],["name","Client's full 
   ["accountant","Accountant","Firas Maasarani"],["date","Date","Thursday, December 10"],["time","Time","10:00 a.m."],["when","Date and time, short","Thu, Dec 10, 10:00 a.m."],
   ["length","Length","30 minutes"],["where","Where (We'll call you / At our office: … / On Microsoft Teams:)","On Microsoft Teams:"],
   ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=7cvswgABCDEFGHIJKLMNOPQR"],
-  ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=7cvswgABCDEFGHIJKLMNOPQR"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""]];
+  ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=7cvswgABCDEFGHIJKLMNOPQR"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""],["book_link","Booking page, to book a new time","https://booking.mmtax.ca"]];
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
 const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
 // owner, 2026-12-08: no "Reply STOP" line, and long web addresses become short MMTAX links (as the real texts do)
 const SHORT_SAMPLE = () => "https://booking.mmtax.ca?go=k3f9a2";
 function smsPreview(body) { return fillSample(body).replace(/\s+/g, " ").trim().replace(/https?:\/\/[^\s]+/g, (u) => { const tail = (u.match(/[.,;:!?)]+$/) || [""])[0]; const core = u.slice(0, u.length - tail.length); return (core.length > 40 ? SHORT_SAMPLE() : core) + tail; }); }
-function emailPreview(subject, body) {
-  let b = String(body || ""); if (!b.includes("{details}")) b += "\n\n{details}"; if (!b.includes("{links}")) b += "\n\n{links}";
+function emailPreview(subject, body, kind) {
+  let b = String(body || ""); if (!b.includes("{details}")) b += "\n\n{details}"; if (!b.includes("{links}") && kind !== "missed") b += "\n\n{links}";
   const blocks = b.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => x === "{details}"
     ? `<div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0;font-size:12.5px"><div><span class="muted">What</span> <b>Income Tax Review</b> (30 min)</div><div><span class="muted">With</span> Firas Maasarani</div><div><span class="muted">When</span> <b>Thursday, December 10, 10:00 a.m. EST</b></div><div><span class="muted">Where</span> Microsoft Teams — join the meeting</div></div>`
     : x === "{links}" ? `<p><a>Reschedule</a> · <a>Cancel</a></p>` : `<p style="margin:6px 0">${esc(fillSample(x)).replace(/\n/g, "<br>")}</p>`).join("");
@@ -568,7 +572,8 @@ function emailPreview(subject, body) {
 function msgEditor(m) {
   const sms = m.channel === "sms";
   return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px;margin-top:8px">
-    ${m.kind !== "confirm" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
+    ${m.kind === "missed" ? `<div class="row" style="margin-bottom:8px"><span class="small">Sent when a meeting is marked <b>Not attended</b> (in the CRM or here).</span><label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>` : ""}
+    ${m.kind !== "confirm" && m.kind !== "missed" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
       <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option></select>
       <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label>
       ${sms && m.kind === "reminder" ? `<label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_ask" ${m.ask_confirm ? "checked" : ""}> Ask to reply C to confirm</label>` : ""}</div>
@@ -577,7 +582,7 @@ function msgEditor(m) {
       ${sms ? "" : `<label>Subject</label><input id="mg_subject" style="width:100%" value="${esc(m.subject || "")}">`}
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
-      ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Not sent to no-shows.</div>` : ""}
+      ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Sent only after the meeting is marked Attended (within a day of the meeting).</div>` : ""}
       <div class="small muted" style="margin-top:6px">${sms ? "Long web addresses (change or cancel, Teams, Zoom, your review link) are sent as short MMTAX links, like in the preview." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
@@ -588,17 +593,17 @@ function messagesView() {
   if (!all.length) return `<div class="card"><p class="muted">This page is getting ready. Refresh in a minute.</p></div>`;
   const list = (channel) => {
     const items = all.filter((m) => m.channel === channel);
-    const conf = items.find((m) => m.kind === "confirm"), thanks = items.find((m) => m.kind === "thanks"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
+    const conf = items.find((m) => m.kind === "confirm"), thanks = items.find((m) => m.kind === "thanks"), missed = items.find((m) => m.kind === "missed"), rem = items.filter((m) => m.kind === "reminder").sort((a, b) => b.hours_before - a.hours_before);
     const row = (m) => {
       const open = msgEdit && msgEdit.id === m.id;
-      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : m.kind === "thanks" ? `Thank you + review <span class="muted small">· ${afterText(m.hours_after)}</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>${m.ask_confirm ? ` <span class="pill p-blue">Asks to confirm</span>` : ""}`;
+      const label = m.kind === "confirm" ? `Confirmation <span class="muted small">· right after booking</span>` : m.kind === "thanks" ? `Thank you + review <span class="muted small">· ${afterText(m.hours_after)}</span>` : m.kind === "missed" ? `Missed appointment <span class="muted small">· when a meeting is marked Not attended</span>` : `Reminder <span class="muted small">· ${whenText(m.hours_before)}</span>${m.ask_confirm ? ` <span class="pill p-blue">Asks to confirm</span>` : ""}`;
       const pill = m.kind === "confirm" ? `<span class="pill p-ok">Always</span>` : m.active ? `<span class="pill p-ok">On</span>` : `<span class="pill p-off">Off</span>`;
       const line = channel === "email" ? esc(m.subject || "") : esc(m.body.slice(0, 110)) + (m.body.length > 110 ? "…" : "");
       return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>${label}</b> ${pill}<div class="small muted" style="margin-top:2px">${line}</div></div>
         ${open ? "" : `<button class="btn sec sm" data-mgedit="${m.id}">Edit</button>`}</div>${open ? msgEditor(msgEdit) : ""}</div>`;
     };
     const adding = msgEdit && !msgEdit.id && msgEdit.channel === channel;
-    return `${conf ? row(conf) : ""}${rem.map(row).join("")}${thanks ? row(thanks) : ""}
+    return `${conf ? row(conf) : ""}${rem.map(row).join("")}${thanks ? row(thanks) : ""}${missed ? row(missed) : ""}
       ${adding ? `<div style="border-top:1px solid var(--line);padding:10px 0"><b>New reminder</b>${msgEditor(msgEdit)}</div>` : `<div style="border-top:1px solid var(--line);padding-top:10px"><button class="btn sec sm" data-mgadd="${channel}">+ Add ${channel === "sms" ? "text" : "email"} reminder</button></div>`}`;
   };
   return `<div class="card"><h2>Emails</h2><p class="small muted" style="margin:0 0 6px">Sent to every client. Reminders skip bookings made too close to the time (for example, a 24-hour reminder needs the booking made at least 12 hours ahead).</p>${list("email")}</div>
@@ -625,9 +630,10 @@ function bindMessages() {
   const m = msgEdit, el = (id) => document.getElementById(id);
   const sync = () => {
     m.body = el("mg_body").value; if (el("mg_subject")) m.subject = el("mg_subject").value;
-    if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; m.active = el("mg_active").checked; }
+    if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; }
+    if (el("mg_active")) m.active = el("mg_active").checked;
     if (el("mg_ask")) m.ask_confirm = el("mg_ask").checked;
-    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body);
+    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body, m.kind);
     if (m.channel === "sms") { const n = smsPreview(m.body).length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
   };
   ["mg_body","mg_subject","mg_n","mg_unit","mg_active","mg_ask"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
@@ -635,8 +641,9 @@ function bindMessages() {
   el("mg_cancel").onclick = () => { msgEdit = null; render(); };
   el("mg_save").onclick = () => {
     sync();
-    const hours = m.kind !== "confirm" ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
-    if (m.kind !== "confirm" && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
+    const timed = m.kind === "reminder" || m.kind === "thanks";
+    const hours = timed ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
+    if (timed && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
     if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
     const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
