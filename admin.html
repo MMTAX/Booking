@@ -893,6 +893,7 @@ function linksView() {
   const opts = active.map((t) => `<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)} (${t.duration_min} min)${t.price_cents ? " · " + moneyF(t.price_cents, t.currency) : ""}</option>`).join("");
   const typeName = (id) => id == null ? "Any service" : D.types.find((t) => t.id === id)?.name || "";
   const status = (l) => l.used_at ? `<span class="pill p-ok">Booked${l.booked_for ? " · " + esc(when(l.booked_for)) : ""}</span>` : l.revoked_at ? `<span class="pill p-off">Cancelled</span>`
+    : l.other_for ? `<span class="pill p-ok">Booked · ${esc(when(l.other_for))}</span><div class="small muted">with ${esc(l.other_host || "")}, not through this link</div>`
     : (l.expires_at && new Date(l.expires_at) < Date.now()) ? `<span class="pill p-off">Expired</span>` : `<span class="pill p-blue">Not booked yet</span>`;
   return `<div class="card"><h2>Links for a mass email</h2>
     <p class="small muted">Each person gets their own link that works <b>once</b>. When they open it, their name and email are already filled in. You get a file with each person's link for a mail merge in Outlook or Word.</p>
