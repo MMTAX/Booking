@@ -354,7 +354,7 @@ function bindCalendar() {
 }
 
 // ---------- Bookings ----------
-let bookingFilter = "", openNote = 0;
+let bookingFilter = "", openNote = 0, showAnswered = false;
 const hostName = (id) => (D.hosts.find((h) => h.id === id) || {}).name || "";
 const moneyF = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
 function bookingsView() {
@@ -387,7 +387,13 @@ function bookingsView() {
     ${up.length ? `<table style="margin-top:12px">${head}${rows(up, false)}</table>` : `<p class="muted">No upcoming bookings.</p>`}</div>
     <div class="card" id="pastcard"><h2>Past 90 days${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
     <p class="small muted">After each meeting, mark whether the client came. No-shows are flagged the next time that client books.</p>
-    ${past.length ? `<table>${head}${rows(past, true)}</table>` : `<p class="muted">Nothing yet.</p>`}</div>`;
+    ${(() => {
+      // owner, 2026-12-09: "once i put my answer attended or not, remove it from the list"; a link shows them again
+      const answered = past.filter((b) => b.status === "booked" && b.attendance).length;
+      const shown = showAnswered ? past : past.filter((b) => !(b.status === "booked" && b.attendance));
+      return (answered ? `<p class="small"><a href="#" id="b_answered">${showAnswered ? "Hide" : "Show"} the ${answered} answered meeting${answered > 1 ? "s" : ""}</a></p>` : "")
+        + (shown.length ? `<table>${head}${rows(shown, true)}</table>` : `<p class="muted">Nothing to mark. 👍</p>`);
+    })()}</div>`;
 }
 function bindBookings() {
   document.getElementById("bf").onchange = (e) => { bookingFilter = e.target.value; render(); };
@@ -398,6 +404,7 @@ function bindBookings() {
     const notify = confirm("Email the client to tell them it's cancelled?\n\nOK = send email · Cancel = don't email");
     act(() => api("cancel_booking", { id:bk.id, notify, refund }), refund ? "Cancelled and refunded" : "Booking cancelled");
   });
+  const ba = document.getElementById("b_answered"); if (ba) ba.onclick = (e) => { e.preventDefault(); showAnswered = !showAnswered; render(); };
   root.querySelectorAll("[data-att]").forEach((b) => b.onclick = () => {
     const [id, v] = b.dataset.att.split(":");
     if (v === "no_show" && !confirm("Mark as Not attended? The client gets the \"missed appointment\" email (and text, if they ticked texts).")) return;
