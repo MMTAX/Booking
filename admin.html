@@ -194,8 +194,22 @@ async function finishSignIn() {
   catch (e) { showLogin(e.message); throw e; }
 }
 
+// owner, 2026-12-09: "add the start as host link": Zoom host links expire, so a fresh one is asked for at the moment of use
+async function zoomStart(id, win) {
+  try { const j = await api("zoom_start", { id:+id }); if (win) win.location.href = j.url; else location.href = j.url; }
+  catch (e) { if (win) win.close(); alert(e.message); }
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("[data-zstart]"); if (!a) return;
+  e.preventDefault(); zoomStart(a.dataset.zstart, window.open("about:blank", "_blank"));
+});
+let zstartDone = false, zstartWanted = "";
+// kept through the Microsoft sign-in, which comes back without the address's ?zstart=
+{ const z = new URLSearchParams(location.search).get("zstart"); try { if (z) sessionStorage.setItem("zstart", z); zstartWanted = z || sessionStorage.getItem("zstart") || ""; } catch { zstartWanted = z || ""; }
+  if (z) history.replaceState(null, "", location.pathname + location.hash); }
 async function refresh() {
   D = await api("state");
+  { const z = zstartWanted; if (z && !zstartDone) { zstartDone = true; try { sessionStorage.removeItem("zstart"); } catch {} zoomStart(z); } }
   if (pendingHost) { const h = D.hosts.find((x) => x.id === pendingHost); editingHost = h ? JSON.parse(JSON.stringify(h)) : null; pendingHost = null; }
   render();
 }
@@ -245,7 +259,7 @@ function todayView() {
   const toMark = live.filter((b) => new Date(b.end_at) < now && !b.attendance);
   const waiting = D.links.filter((l) => !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < now)).length + D.batches.reduce((s, b) => s + (b.total - b.used - b.revoked), 0);
   const item = (b) => { const h = D.hosts.find((x) => x.id === b.host_id); return `<div class="it"><span class="tm">${esc(timeOnly(b.start_at))}</span>
-    <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</span></span>
+    <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.has_zoom ? ` · <a href="#" data-zstart="${b.id}" title="Opens the meeting in Zoom as the host">Start as host</a>` : ""}</span></span>
     <span class="who small">${b.client_confirmed_at ? `<span class="pill p-ok" title="Confirmed${b.client_confirmed_by === "text" ? " by text" : " by " + esc(b.client_confirmed_by || "")}">✓ Confirmed</span> ` : b.confirm_asked_at ? `<span class="pill p-warn">Not confirmed</span> ` : ""}${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
   // owner, 2026-12-08: "Text "C" to confirm, then in the booking page dashboard add report for who still not confirmed. so in
   // this case we can contact them to make sure they will attend." Everyone's, so the office can call them.
@@ -373,7 +387,7 @@ function bookingsView() {
       ${openNote === b.id ? `<div style="margin-top:6px"><textarea id="note_${b.id}" style="min-height:60px">${esc(b.staff_note || "")}</textarea><div class="row" style="margin-top:4px"><button class="btn sm" data-savenote="${b.id}">Save note</button><button class="btn sec sm" data-closenote="1">Close</button></div></div>`
         : b.staff_note ? `<div class="small" style="margin-top:4px;background:#fffbeb;padding:4px 8px;border-radius:6px">📝 ${esc(b.staff_note)}</div>` : ""}</td>
     <td><span class="who">${avatar(D.hosts.find((x) => x.id === b.host_id))}<b>${esc(b.host_name)}</b></span></td>
-    <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.sms_ok ? ` <span class="pill p-blue" title="Gets text reminders">Texts</span>` : ""}</td>
+    <td>${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.has_zoom ? ` · <a href="#" data-zstart="${b.id}" title="Opens the meeting in Zoom as the host">Start as host</a>` : ""}${b.sms_ok ? ` <span class="pill p-blue" title="Gets text reminders">Texts</span>` : ""}</td>
     <td>${b.status === "cancelled" ? `<span class="pill p-off">Cancelled${b.cancelled_by ? " by " + esc(b.cancelled_by) : ""}</span>` : b.status === "pending_payment" ? "" : `<span class="pill p-ok">Booked</span>`}
       ${pay(b) ? `<div style="margin-top:4px">${pay(b)}</div>` : ""}
       ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended${b.attendance_follow_up ? " · follow up" : ""}</span>` : b.attendance === "no_show" ? `<span class="pill p-err">Not attended</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
