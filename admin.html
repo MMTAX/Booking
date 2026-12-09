@@ -114,6 +114,7 @@
   .ev { position:absolute; left:3px; right:3px; padding:3px 6px; font-size:11.5px; line-height:1.25; color:#fff; overflow:hidden; border-radius:6px; }
   .ev b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
   .ev.short { white-space:nowrap; text-overflow:ellipsis; } .ev.short b { display:inline; }
+  .ev.ol { background:var(--sunk); color:var(--fg); border:1px dashed var(--muted); border-left-width:4px; border-left-style:solid; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; } .legend span { display:inline-flex; gap:6px; align-items:center; } .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
 
   @media (max-width:900px) {
@@ -286,6 +287,20 @@ function bindToday() {
 
 // ---------- Calendar ----------
 let calStart = null, calHost = "";
+// owner, 2026-12-09: "can this calender mirror what i have in outlook?"; items added straight in Outlook show as grey blocks
+// with their title (Private ones say "Busy"). Read each time a week is shown.
+let calOl = { key:"", items:[], failed:[], loading:false, error:"" };
+function loadOutlookWeek(days) {
+  const key = days[0];
+  if (calOl.key === key && (calOl.loading || Date.now() - calOl.at < 60000)) return;
+  calOl = calOl.key === key ? { ...calOl, loading:true } : { key, items:[], failed:[], loading:true, error:"" };
+  const from = new Date(days[0] + "T00:00:00Z"); from.setUTCDate(from.getUTCDate() - 1);
+  const to = new Date(days[5] + "T00:00:00Z"); to.setUTCDate(to.getUTCDate() + 2);
+  api("outlook_week", { from:from.toISOString(), to:to.toISOString() })
+    .then((j) => { if (calOl.key === key) calOl = { key, items:j.items || [], failed:j.failed || [], loading:false, error:"", at:Date.now() }; })
+    .catch((e) => { if (calOl.key === key) calOl = { key, items:[], failed:[], loading:false, error:e.message, at:Date.now() }; })
+    .finally(() => { if (calOl.key === key && tab === "calendar") render(); });
+}
 function weekStart(d) { const k = dayKeyTZ(d); const [y, m, dd] = k.split("-").map(Number); const u = new Date(Date.UTC(y, m - 1, dd)); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u; }
 function calendarView() {
   if (!calStart) calStart = weekStart(Date.now());
@@ -293,11 +308,27 @@ function calendarView() {
   const H0 = 8, H1 = 18, PX = 48, today = dayKeyTZ(Date.now());
   const list = D.bookings.filter((b) => b.status !== "cancelled" && (!calHost || b.host_id === +calHost));
   const mins = (iso) => { const [h, m] = fmt(iso, { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).split(":").map(Number); return h * 60 + m; };
+  const ol = calOl.key === days[0] ? calOl.items.filter((o) => !calHost || o.host_id === +calHost) : [];
+  const olAllDay = (k) => ol.filter((o) => o.all_day && o.start_at.slice(0, 10) <= k && k < o.end_at.slice(0, 10))
+    .map((o) => `<div class="ev ol short" style="position:static;margin-top:4px;text-align:left;border-left-color:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)}"><span style="font-weight:600">${esc(o.title)}</span> · ${esc((hostName(o.host_id)).split(" ")[0])}</div>`).join("");
+  // an Outlook item and a booking at the same time share the column side by side, so neither hides the other
+  const meets = (a, b) => a.start_at < b.end_at && b.start_at < a.end_at;
+  const olCol = (k) => ol.filter((o) => !o.all_day && dayKeyTZ(o.start_at) === k).map((o) => {
+    const half = list.some((b) => meets(o, b)) ? "left:50%;" : "";
+    const host = D.hosts.find((x) => x.id === o.host_id), who = (host?.name || "").split(" ")[0];
+    const top = o.all_day ? 0 : Math.max(0, (mins(o.start_at) - H0 * 60) / 60 * PX);
+    const h = o.all_day ? 22 : Math.max(22, Math.min((H1 - H0) * PX - top, (Math.min(mins(o.end_at) || 1440, 1440) - mins(o.start_at)) / 60 * PX - 2));
+    if (!o.all_day && (mins(o.start_at) >= H1 * 60 || dayKeyTZ(o.end_at) === k && mins(o.end_at) <= H0 * 60)) return "";
+    return `<div class="ev ol${h < 40 ? " short" : ""}" style="${half}top:${top}px;height:${h}px;border-left-color:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)} · ${esc(host?.name || "")}"><b>${o.all_day ? "All day" : esc(timeOnly(o.start_at))} ${esc(o.title)}</b>${" · " + esc(who)}</div>`;
+  }).join("");
   const col = (k) => list.filter((b) => dayKeyTZ(b.start_at) === k).map((b) => {
     const top = Math.max(0, (mins(b.start_at) - H0 * 60) / 60 * PX), h = Math.max(22, (mins(b.end_at) - mins(b.start_at)) / 60 * PX - 2);
     const host = D.hosts.find((x) => x.id === b.host_id);
-    return `<div class="ev${h < 40 ? " short" : ""}" style="top:${top}px;height:${h}px;background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
+    const half = ol.some((o) => !o.all_day && meets(o, b)) ? "right:50%;" : "";
+    return `<div class="ev${h < 40 ? " short" : ""}" style="${half}top:${top}px;height:${h}px;background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
   }).join("");
+  const olNote = calOl.key !== days[0] || (calOl.loading && !calOl.at) ? "Reading Outlook…" : calOl.error ? "Couldn't read Outlook: " + calOl.error
+    : calOl.failed.length ? "Couldn't read Outlook for " + calOl.failed.map((id) => hostName(id)).join(", ") + "." : "";
   const label = new Intl.DateTimeFormat("en-CA", { month:"long", day:"numeric", timeZone:"UTC" });
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div class="row"><button class="btn sec sm" id="cprev">‹ Previous</button><button class="btn sec sm" id="ctoday">This week</button><button class="btn sec sm" id="cnext">Next ›</button>
@@ -305,12 +336,16 @@ function calendarView() {
       <select id="chost"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id) === calHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
     <div class="legend" style="margin-bottom:10px">${D.hosts.filter((h) => h.active).map((h) => `<span><i style="background:${hostColor(h.id)}"></i>${esc(h.name)}</span>`).join("")}</div>
     <div class="wk" style="--days:6"><div style="border-bottom:1px solid var(--line)"></div>
-      ${days.map((k) => `<div class="hd ${k === today ? "today" : ""}">${new Intl.DateTimeFormat("en-CA", { weekday:"short", timeZone:"UTC" }).format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b></div>`).join("")}
+      ${days.map((k) => `<div class="hd ${k === today ? "today" : ""}">${new Intl.DateTimeFormat("en-CA", { weekday:"short", timeZone:"UTC" }).format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b>${olAllDay(k)}</div>`).join("")}
       <div class="hours">${[...Array(H1 - H0)].map((_, i) => `<div>${((H0 + i + 11) % 12) + 1}${H0 + i < 12 ? "am" : "pm"}</div>`).join("")}</div>
-      ${days.map((k) => `<div class="col" style="height:${(H1 - H0) * PX}px">${col(k)}</div>`).join("")}</div>
-    <p class="small muted" style="margin-top:10px">Monday to Saturday, 8 am to 6 pm Eastern. Faded blocks are waiting for payment. The full list is on the Bookings page.</p></div>`;
+      ${days.map((k) => `<div class="col" style="height:${(H1 - H0) * PX}px">${olCol(k)}${col(k)}</div>`).join("")}</div>
+    <p class="small muted" style="margin-top:10px">Monday to Saturday, 8 am to 6 pm Eastern. Faded blocks are waiting for payment. Grey blocks are items added straight in Outlook (Private ones show as "Busy"). The full list is on the Bookings page.${olNote ? ` <b>${esc(olNote)}</b>` : ""}</p></div>`;
 }
 function bindCalendar() {
+  const olDays = () => { const d = new Date(calStart || weekStart(Date.now())); return [...Array(6)].map((_, i) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + i); return x.toISOString().slice(0, 10); }); };
+  loadOutlookWeek(olDays());
+  clearInterval(window._calT); // keep it in step with Outlook while the page stays open
+  window._calT = setInterval(() => { if (tab === "calendar" && document.visibilityState === "visible") loadOutlookWeek(olDays()); else if (tab !== "calendar") clearInterval(window._calT); }, 60000);
   const move = (n) => { calStart = new Date(calStart); calStart.setUTCDate(calStart.getUTCDate() + n * 7); render(); };
   document.getElementById("cprev").onclick = () => move(-1);
   document.getElementById("cnext").onclick = () => move(1);
