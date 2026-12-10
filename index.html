@@ -428,8 +428,8 @@ function showForm(error) {
     <form id="f" novalidate>
       <div class="row2"><div><label for="name">Full name *</label><input id="name" autocomplete="name"></div>
       <div><label for="email">Email *</label><input id="email" type="email" autocomplete="email"></div></div>
-      <label for="phone">Phone${S.staff ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional; needed for a phone call)</span>` : " *"}</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
-      ${S.texts ? `<label class="smsbox"><input type="checkbox" id="sms_ok" checked><span>Text me about this appointment at this number <span style="color:var(--muted)">(confirmation, reminders and a thank-you after the meeting)</span></span></label>` : ""}
+      <label for="phone">Phone *</label><input id="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="25" placeholder="(905) 555-1234" style="max-width:320px">
+      ${S.texts ? `<div class="small" style="color:var(--muted);margin-top:6px">${S.staff ? "The client gets texts" : "We'll text you"} about this appointment at this number (Canadian and US numbers).</div>` : ""}
       <label>How would you like to meet? *</label><div class="locs">${locs}</div>
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
       <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -460,13 +460,15 @@ async function submit(e) {
   const v = (id) => document.getElementById(id).value.trim();
   const err = document.getElementById("err"), btn = document.getElementById("go");
   const body = { a:"book", ...S.params, start:S.time, host:S.pickHost, name:v("name"), email:v("email"), phone:v("phone"), details:v("details"), website:v("website"),
-    location:document.querySelector("[name=loc]:checked").value, sms_ok:!!document.getElementById("sms_ok")?.checked, ft:Date.now() - S.shownAt };
+    location:document.querySelector("[name=loc]:checked").value, sms_ok:false, ft:Date.now() - S.shownAt };
   if (body.name.length < 2) return err.textContent = "Please enter your full name.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
   if (S.staff) body.override = S.override ? "1" : "";
-  if (!body.phone && !S.staff) return err.textContent = "Please enter your phone number.";
-  if (body.phone && !validPhone(body.phone)) return err.textContent = "Please enter a valid phone number, for example (905) 555-1234.";
-  if (body.sms_ok && /^\+(?!1)/.test(body.phone)) return err.textContent = "Text reminders go only to Canadian or US mobile numbers. Untick the box or enter one.";
+  // owner, 2026-12-10: "make the phone number mandatory" (office bookings too) and "make it always clicked, don't ask the
+  // client about it": no "Text me" box; texts go to every Canadian or US number (others get emails only)
+  if (!body.phone) return err.textContent = S.staff ? "Please enter the client's phone number." : "Please enter your phone number.";
+  if (!validPhone(body.phone)) return err.textContent = "Please enter a valid phone number, for example (905) 555-1234.";
+  body.sms_ok = !!S.texts && !/^\+(?!1)/.test(body.phone);
   const label = btn.textContent; btn.disabled = true; btn.textContent = "Booking…"; err.textContent = "";
   try {
     let j = await api({}, body);

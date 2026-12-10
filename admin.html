@@ -104,6 +104,10 @@
   .agenda .it:last-child { border-bottom:0; } .agenda .tm { font-weight:600; font-variant-numeric:tabular-nums; }
   .bar { height:6px; background:var(--sunk); border-radius:3px; margin-top:5px; overflow:hidden; } .bar i { display:block; height:100%; border-radius:3px; }
 
+  .overlay { position:fixed; inset:0; background:rgba(15,23,42,.45); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
+  .overlay .dlg { max-width:440px; width:100%; margin:0; }
+  .chkline { display:flex; gap:8px; align-items:center; margin:8px 0; font-weight:500; text-transform:none; letter-spacing:0; font-size:14px; }
+  .ev { cursor:pointer; }
   /* calendar */
   .wk { display:grid; grid-template-columns:48px repeat(var(--days),minmax(0,1fr)); border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); }
   .wk .hd { padding:8px 6px; text-align:center; border-bottom:1px solid var(--line); border-left:1px solid var(--line); font-size:11.5px; color:var(--muted); }
@@ -299,12 +303,15 @@ function todayView() {
         <div class="row"><button class="btn sec sm" data-go="links">Make a one-time link</button><button class="btn sec sm" data-go="calendar">Open calendar</button><button class="btn sec sm" data-go="team">Days off</button></div></div></div>`;
 }
 function bindToday() {
+  // the review, 2026-12-10 (owner: "go"): Today refreshes itself every 2 minutes while it is shown
+  clearInterval(window._todayT);
+  window._todayT = setInterval(() => { if (tab !== "today") return clearInterval(window._todayT); if (document.visibilityState === "visible" && !document.querySelector(".overlay")) refresh().catch(() => {}); }, 120000);
   root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { tab = b.dataset.go; render(); const t = b.dataset.scroll && document.getElementById(b.dataset.scroll); if (t) t.scrollIntoView({ behavior:"smooth", block:"start" }); });
   root.querySelectorAll("[data-mconf]").forEach((b) => b.onclick = () => act(() => api("mark_confirmed", { id:+b.dataset.mconf }), "Marked confirmed"));
 }
 
 // ---------- Calendar ----------
-let calStart = null, calHost = "";
+let calStart = null, calHost = "", calSel = 0;
 // owner, 2026-12-09: "can this calender mirror what i have in outlook?"; items added straight in Outlook show as grey blocks
 // with their title (Private ones say "Busy"). Read each time a week is shown.
 let calOl = { key:"", items:[], failed:[], loading:false, error:"" };
@@ -313,7 +320,7 @@ function loadOutlookWeek(days) {
   if (calOl.key === key && (calOl.loading || Date.now() - calOl.at < 60000)) return;
   calOl = calOl.key === key ? { ...calOl, loading:true } : { key, items:[], failed:[], loading:true, error:"" };
   const from = new Date(days[0] + "T00:00:00Z"); from.setUTCDate(from.getUTCDate() - 1);
-  const to = new Date(days[5] + "T00:00:00Z"); to.setUTCDate(to.getUTCDate() + 2);
+  const to = new Date(days[days.length - 1] + "T00:00:00Z"); to.setUTCDate(to.getUTCDate() + 2);
   api("outlook_week", { from:from.toISOString(), to:to.toISOString() })
     .then((j) => { if (calOl.key === key) calOl = { key, items:j.items || [], failed:j.failed || [], loading:false, error:"", at:Date.now() }; })
     .catch((e) => { if (calOl.key === key) calOl = { key, items:[], failed:[], loading:false, error:e.message, at:Date.now() }; })
@@ -322,11 +329,17 @@ function loadOutlookWeek(days) {
 function weekStart(d) { const k = dayKeyTZ(d); const [y, m, dd] = k.split("-").map(Number); const u = new Date(Date.UTC(y, m - 1, dd)); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u; }
 function calendarView() {
   if (!calStart) calStart = weekStart(Date.now());
-  const days = [...Array(6)].map((_, i) => { const d = new Date(calStart); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
-  const H0 = 8, H1 = 18, PX = 48, today = dayKeyTZ(Date.now());
+  const week = [...Array(7)].map((_, i) => { const d = new Date(calStart); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
   const list = D.bookings.filter((b) => b.status !== "cancelled" && (!calHost || b.host_id === +calHost));
   const mins = (iso) => { const [h, m] = fmt(iso, { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).split(":").map(Number); return h * 60 + m; };
-  const ol = calOl.key === days[0] ? calOl.items.filter((o) => !calHost || o.host_id === +calHost) : [];
+  const ol = calOl.key === week[0] ? calOl.items.filter((o) => !calHost || o.host_id === +calHost) : [];
+  // the review, 2026-12-10 (owner: "go"): Sunday shows when it has something, and the hours stretch to fit early or
+  // evening bookings (8 am to 6 pm at least)
+  const inWeek = list.filter((b) => week.includes(dayKeyTZ(b.start_at)));
+  const days = inWeek.some((b) => dayKeyTZ(b.start_at) === week[6]) || ol.some((o) => !o.all_day && dayKeyTZ(o.start_at) === week[6]) ? week : week.slice(0, 6);
+  const H0 = Math.min(8, ...inWeek.map((b) => Math.floor(mins(b.start_at) / 60)));
+  const H1 = Math.max(18, ...inWeek.map((b) => Math.min(24, Math.ceil((dayKeyTZ(b.end_at) === dayKeyTZ(b.start_at) ? mins(b.end_at) : 1440) / 60))));
+  const PX = 48, today = dayKeyTZ(Date.now());
   const olAllDay = (k) => ol.filter((o) => o.all_day && o.start_at.slice(0, 10) <= k && k < o.end_at.slice(0, 10))
     .map((o) => `<div class="ev ol short" style="position:static;margin-top:4px;text-align:left;border-left-color:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)}"><span style="font-weight:600">${esc(o.title)}</span> · ${esc((hostName(o.host_id)).split(" ")[0])}</div>`).join("");
   // an Outlook item and a booking at the same time share the column side by side, so neither hides the other
@@ -343,24 +356,38 @@ function calendarView() {
     const top = Math.max(0, (mins(b.start_at) - H0 * 60) / 60 * PX), h = Math.max(22, (mins(b.end_at) - mins(b.start_at)) / 60 * PX - 2);
     const host = D.hosts.find((x) => x.id === b.host_id);
     const half = ol.some((o) => !o.all_day && meets(o, b)) ? "right:50%;" : "";
-    return `<div class="ev${h < 40 ? " short" : ""}" style="${half}top:${top}px;height:${h}px;background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
+    return `<div class="ev${h < 40 ? " short" : ""}" data-calsel="${b.id}" style="${half}top:${top}px;height:${h}px;${calSel === b.id ? "outline:3px solid var(--fg);" : ""}background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
   }).join("");
   const olNote = calOl.key !== days[0] || (calOl.loading && !calOl.at) ? "Reading Outlook…" : calOl.error ? "Couldn't read Outlook: " + calOl.error
     : calOl.failed.length ? "Couldn't read Outlook for " + calOl.failed.map((id) => hostName(id)).join(", ") + "." : "";
   const label = new Intl.DateTimeFormat("en-CA", { month:"long", day:"numeric", timeZone:"UTC" });
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div class="row"><button class="btn sec sm" id="cprev">‹ Previous</button><button class="btn sec sm" id="ctoday">This week</button><button class="btn sec sm" id="cnext">Next ›</button>
-      <b style="font-size:15px;margin-left:8px">${label.format(new Date(days[0] + "T12:00:00Z"))} – ${label.format(new Date(days[5] + "T12:00:00Z"))}</b></div>
+      <b style="font-size:15px;margin-left:8px">${label.format(new Date(days[0] + "T12:00:00Z"))} – ${label.format(new Date(days[days.length - 1] + "T12:00:00Z"))}</b></div>
       <select id="chost"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id) === calHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
     <div class="legend" style="margin-bottom:10px">${D.hosts.filter((h) => h.active).map((h) => `<span><i style="background:${hostColor(h.id)}"></i>${esc(h.name)}</span>`).join("")}</div>
-    <div class="wk" style="--days:6"><div style="border-bottom:1px solid var(--line)"></div>
+    <div class="wk" style="--days:${days.length}"><div style="border-bottom:1px solid var(--line)"></div>
       ${days.map((k) => `<div class="hd ${k === today ? "today" : ""}">${new Intl.DateTimeFormat("en-CA", { weekday:"short", timeZone:"UTC" }).format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b>${olAllDay(k)}</div>`).join("")}
       <div class="hours">${[...Array(H1 - H0)].map((_, i) => `<div>${((H0 + i + 11) % 12) + 1}${H0 + i < 12 ? "am" : "pm"}</div>`).join("")}</div>
       ${days.map((k) => `<div class="col" style="height:${(H1 - H0) * PX}px">${olCol(k)}${col(k)}</div>`).join("")}</div>
-    <p class="small muted" style="margin-top:10px">Monday to Saturday, 8 am to 6 pm Eastern. Faded blocks are waiting for payment. Grey blocks are items added straight in Outlook (Private ones show as "Busy"). The full list is on the Bookings page.${olNote ? ` <b>${esc(olNote)}</b>` : ""}</p></div>`;
+    ${calDetails()}
+    <p class="small muted" style="margin-top:10px">Monday to Saturday (Sunday too when it has a booking), 8 am to 6 pm Eastern or longer when a booking is earlier or later. Click a booking to see its details. Faded blocks are waiting for payment. Grey blocks are items added straight in Outlook (Private ones show as "Busy"). The full list is on the Bookings page.${olNote ? ` <b>${esc(olNote)}</b>` : ""}</p></div>`;
+}
+function calDetails() {
+  const b = calSel && D.bookings.find((x) => x.id === calSel);
+  if (!b) return "";
+  const upcoming = b.status === "booked" && new Date(b.start_at) > Date.now();
+  return `<div class="card" style="margin-top:12px;border-left:4px solid ${hostColor(b.host_id)}"><div class="row" style="justify-content:space-between"><b>${esc(when(b.start_at))}</b><button class="btn sec sm" id="calx">Close</button></div>
+    <div style="margin-top:6px"><b>${esc(b.name)}</b> · ${esc(b.type_name)} with ${esc(b.host_name)}</div>
+    <div class="small"><a href="mailto:${esc(b.email)}">${esc(b.email)}</a>${b.phone ? " · " + esc(b.phone) : ""} · ${LOC[b.location] || esc(b.location)}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}</div>
+    ${b.details ? `<div class="small muted">“${esc(b.details)}”</div>` : ""}${b.staff_note ? `<div class="small">📝 ${esc(b.staff_note)}</div>` : ""}
+    ${upcoming ? `<div class="row" style="margin-top:8px"><button class="btn sec sm" data-move="${b.id}">Move</button><button class="btn danger sm" data-cancel="${b.id}">Cancel</button></div>` : ""}</div>`;
 }
 function bindCalendar() {
-  const olDays = () => { const d = new Date(calStart || weekStart(Date.now())); return [...Array(6)].map((_, i) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + i); return x.toISOString().slice(0, 10); }); };
+  root.querySelectorAll("[data-calsel]").forEach((e) => e.onclick = () => { calSel = calSel === +e.dataset.calsel ? 0 : +e.dataset.calsel; render(); });
+  const cx = document.getElementById("calx"); if (cx) cx.onclick = () => { calSel = 0; render(); };
+  bindBookingButtons();
+  const olDays = () => { const d = new Date(calStart || weekStart(Date.now())); return [...Array(7)].map((_, i) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + i); return x.toISOString().slice(0, 10); }); };
   loadOutlookWeek(olDays());
   clearInterval(window._calT); // keep it in step with Outlook while the page stays open
   window._calT = setInterval(() => { if (tab === "calendar" && document.visibilityState === "visible") loadOutlookWeek(olDays()); else if (tab !== "calendar") clearInterval(window._calT); }, 60000);
@@ -372,12 +399,17 @@ function bindCalendar() {
 }
 
 // ---------- Bookings ----------
-let bookingFilter = "", openNote = 0, showAnswered = false;
+let bookingFilter = "", openNote = 0, showAnswered = false, bookingSearch = "", showCancelled = false;
 const hostName = (id) => (D.hosts.find((h) => h.id === id) || {}).name || "";
 const moneyF = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
 function bookingsView() {
   const now = Date.now();
-  const list = D.bookings.filter((b) => !bookingFilter || b.host_id === +bookingFilter);
+  // the review, 2026-12-10 (owner: "go"): search by name, email or phone; cancelled ones only when asked
+  const q = bookingSearch.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+  const hit = (b) => !q || [b.name, b.email].some((x) => String(x || "").toLowerCase().includes(q)) || (qd.length >= 3 && String(b.phone || "").replace(/\D/g, "").includes(qd));
+  const all = D.bookings.filter((b) => (!bookingFilter || b.host_id === +bookingFilter) && hit(b));
+  const cancelledN = all.filter((b) => b.status === "cancelled").length;
+  const list = all.filter((b) => showCancelled ? b.status === "cancelled" : b.status !== "cancelled");
   const up = list.filter((b) => new Date(b.end_at) >= now).sort((a,b) => a.start_at < b.start_at ? -1 : 1);
   const past = list.filter((b) => new Date(b.end_at) < now).sort((a,b) => a.start_at > b.start_at ? -1 : 1);
   const needMark = past.filter((b) => b.status === "booked" && !b.attendance).length;
@@ -396,14 +428,17 @@ function bookingsView() {
       ${pay(b) ? `<div style="margin-top:4px">${pay(b)}</div>` : ""}
       ${isPast && b.status === "booked" ? `<div style="margin-top:6px">${b.attendance === "attended" ? `<span class="pill p-ok">Attended${b.attendance_follow_up ? " · follow up" : ""}</span>` : b.attendance === "no_show" ? `<span class="pill p-err">Not attended</span>` : `<span class="pill p-warn">Not marked</span>`}</div>` : ""}
       ${b.sync_error ? `<div class="small" style="margin-top:4px"><span class="pill p-warn" title="${esc(b.sync_error)}">Outlook/email issue</span></div>` : ""}</td>
-    <td class="row">${b.status === "booked" && new Date(b.start_at) > now ? `<button class="btn danger sm" data-cancel="${b.id}">Cancel</button>` : ""}
+    <td class="row">${b.status === "booked" && new Date(b.start_at) > now ? `<button class="btn sec sm" data-move="${b.id}" title="Pick a new time (or another accountant); the client gets the new time by email">Move</button><button class="btn danger sm" data-cancel="${b.id}">Cancel</button>` : ""}
+      ${b.status === "cancelled" && b.payment_status === "paid" ? `<button class="btn sec sm" data-refund="${b.id}">Refund ${esc(moneyF(b.amount_cents, b.currency))}</button>` : ""}
       ${isPast && b.status === "booked" ? `<button class="btn sec sm" data-att="${b.id}:no_show" ${b.attendance === "no_show" ? "disabled" : ""}>Not attended</button><button class="btn sec sm" data-att="${b.id}:attended" ${b.attendance === "attended" && !b.attendance_follow_up ? "disabled" : ""}>Attended – done</button>` : ""}
       ${b.status !== "pending_payment" ? `<button class="btn sec sm" data-note="${b.id}">${b.staff_note ? "Edit note" : "Note"}</button>` : ""}</td></tr>`).join("");
   const head = `<tr><th>When</th><th>Client</th><th>With</th><th>Where</th><th>Status</th><th></th></tr>`;
-  return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Upcoming (${up.length})${needMark ? ` <a href="#pastcard" class="small" style="font-weight:500;margin-left:10px">${needMark} past meeting${needMark > 1 ? "s" : ""} to mark ↓</a>` : ""}</h2>
+  const tools = `<div class="row" style="margin-bottom:12px;gap:10px"><input id="bsearch" type="search" placeholder="Search name, email or phone" value="${esc(bookingSearch)}" style="max-width:320px">
+    <button class="btn sec sm" id="bcanc">${showCancelled ? "Hide cancelled" : `Show cancelled (${cancelledN})`}</button>${q ? `<span class="small muted">${list.length} found</span>` : ""}</div>`;
+  return `${tools}<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${showCancelled ? "Cancelled, upcoming" : "Upcoming"} (${up.length})${needMark ? ` <a href="#pastcard" class="small" style="font-weight:500;margin-left:10px">${needMark} past meeting${needMark > 1 ? "s" : ""} to mark ↓</a>` : ""}</h2>
     <select id="bf"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id)===bookingFilter?"selected":""}>${esc(h.name)}</option>`).join("")}</select></div>
     ${up.length ? `<table style="margin-top:12px">${head}${rows(up, false)}</table>` : `<p class="muted">No upcoming bookings.</p>`}</div>
-    <div class="card" id="pastcard"><h2>Past 90 days${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
+    <div class="card" id="pastcard"><h2>${showCancelled ? "Cancelled, past 90 days" : "Past 90 days"}${needMark ? ` <span class="pill p-warn">${needMark} to mark</span>` : ""}</h2>
     <p class="small muted">After each meeting, mark whether the client came. No-shows are flagged the next time that client books.</p>
     ${(() => {
       // owner, 2026-12-09: "once i put my answer attended or not, remove it from the list"; a link shows them again
@@ -413,15 +448,49 @@ function bookingsView() {
         + (shown.length ? `<table>${head}${rows(shown, true)}</table>` : `<p class="muted">Nothing to mark. 👍</p>`);
     })()}</div>`;
 }
+// the review, 2026-12-10 (owner: "go"): one Cancel box with ticks instead of 3 pop-ups where "Cancel" meant "don't"
+function cancelBox(bk) {
+  const paid = bk.payment_status === "paid";
+  const box = document.createElement("div");
+  box.className = "overlay";
+  box.innerHTML = `<div class="card dlg" role="dialog" aria-modal="true"><h2 style="margin-top:0">Cancel this booking?</h2>
+    <p><b>${esc(bk.name)}</b> · ${esc(bk.type_name)}<br>${esc(when(bk.start_at))} with ${esc(bk.host_name)}</p>
+    <p class="small muted">It is removed from Outlook and the accountant gets an email.</p>
+    <label class="chkline"><input type="checkbox" id="cx_mail" checked> Email the client that it's cancelled</label>
+    ${paid ? `<label class="chkline"><input type="checkbox" id="cx_ref" checked> Refund the card payment (${esc(moneyF(bk.amount_cents, bk.currency))})</label>` : ""}
+    <div class="row" style="margin-top:16px"><button class="btn danger" id="cx_go">Cancel the booking</button><button class="btn sec" id="cx_keep">Keep it</button></div></div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  box.onclick = (e) => { if (e.target === box) close(); };
+  box.querySelector("#cx_keep").onclick = close;
+  box.querySelector("#cx_go").onclick = () => {
+    const notify = box.querySelector("#cx_mail").checked, refund = paid && box.querySelector("#cx_ref").checked;
+    close();
+    act(() => api("cancel_booking", { id:bk.id, notify, refund }), refund ? "Cancelled and refunded" : "Booking cancelled");
+  };
+  box.querySelector("#cx_keep").focus();
+}
+// "Move" opens the booking page for this appointment in a new tab: same calendar as the client's, another accountant
+// can be picked there, and the client gets the "moved" email (the review, 2026-12-10; owner: "go").
+async function moveBooking(id) {
+  const w = window.open("about:blank", "_blank");
+  try { const j = await api("move_url", { id }, LINKS_API); if (w) w.location = j.url; else location.href = j.url; }
+  catch (e) { if (w) w.close(); alert(e.message); }
+}
+function bindBookingButtons() {
+  root.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => cancelBox(D.bookings.find((x) => x.id === +b.dataset.cancel)));
+  root.querySelectorAll("[data-move]").forEach((b) => b.onclick = () => moveBooking(+b.dataset.move));
+  root.querySelectorAll("[data-refund]").forEach((b) => b.onclick = () => {
+    const bk = D.bookings.find((x) => x.id === +b.dataset.refund);
+    if (confirm(`Refund ${moneyF(bk.amount_cents, bk.currency)} to ${bk.name}'s card?`)) act(() => api("refund", { id:bk.id }, LINKS_API), "Refunded");
+  });
+}
 function bindBookings() {
   document.getElementById("bf").onchange = (e) => { bookingFilter = e.target.value; render(); };
-  root.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
-    const bk = D.bookings.find((x) => x.id === +b.dataset.cancel);
-    if (!confirm("Cancel this booking? It will be removed from Outlook.")) return;
-    const refund = bk.payment_status === "paid" && confirm(`The client paid ${moneyF(bk.amount_cents, bk.currency)} online. Refund it in full?\n\nOK = refund · Cancel = don't refund`);
-    const notify = confirm("Email the client to tell them it's cancelled?\n\nOK = send email · Cancel = don't email");
-    act(() => api("cancel_booking", { id:bk.id, notify, refund }), refund ? "Cancelled and refunded" : "Booking cancelled");
-  });
+  const bs = document.getElementById("bsearch");
+  bs.oninput = () => { bookingSearch = bs.value; const at = bs.selectionStart; render(); const n = document.getElementById("bsearch"); n.focus(); n.setSelectionRange(at, at); };
+  document.getElementById("bcanc").onclick = () => { showCancelled = !showCancelled; render(); };
+  bindBookingButtons();
   const ba = document.getElementById("b_answered"); if (ba) ba.onclick = (e) => { e.preventDefault(); showAnswered = !showAnswered; render(); };
   root.querySelectorAll("[data-att]").forEach((b) => b.onclick = () => {
     const [id, v] = b.dataset.att.split(":");
@@ -646,7 +715,7 @@ function messagesView() {
   };
   return `<div class="card"><h2>Emails</h2><p class="small muted" style="margin:0 0 6px">Sent to every client. Reminders skip bookings made too close to the time (for example, a 24-hour reminder needs the booking made at least 12 hours ahead).</p>${list("email")}</div>
     ${nudgeCard()}
-    <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent only to clients who ticked “Text me about this appointment”.${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
+    <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent to clients who booked with a Canadian or US phone number (owner, Dec 10: no "Text me" box anymore; bookings made before then keep their choice).${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
     <div class="card" style="margin-top:14px"><h2>Fill-in words</h2><p class="small muted" style="margin:0 0 8px">Type these in a subject, message or text; each booking fills them in. Click one to copy it.</p>
       <div class="chk">${FILL.map(([k, l]) => `<button class="btn sec sm" data-mgcopy="{${k}}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
       <table style="margin-top:10px">${FILL.map(([k, l]) => `<tr><td class="small"><code>{${k}}</code></td><td class="small muted">${esc(l)}</td></tr>`).join("")}<tr><td class="small"><code>{details}</code>, <code>{links}</code></td><td class="small muted">Emails only: the appointment box; the Reschedule · Cancel links</td></tr></table></div>`;
