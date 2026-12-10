@@ -260,12 +260,38 @@ async function showWebsite() {
 // ---------- a used link opened again: show that booking (owner, 2026-11-30) ----------
 function showUsed(b) {
   steps("none"); document.getElementById("steps").innerHTML = "";
+  // Payment not finished yet: never say "You're booked". A client who left Stripe without paying and opened their
+  // link again saw "You're booked", but the unpaid time was released 35 minutes later (Dec 9, 2026).
+  if (b.status === "pending_payment") return showUnfinishedPayment(b);
   setHero("Your appointment", "This link was used to book the appointment below.");
   const live = b.status === "booked" && !b.past;
-  layout(`<div class="center"><h2>${b.status === "cancelled" ? "This appointment was cancelled" : b.past ? "This appointment has passed" : "You're booked"}</h2>
+  layout(`<div class="center"><h2>${b.status === "cancelled" ? "This appointment was cancelled" : b.past ? "This appointment has passed" : live ? "You're booked" : "Your appointment"}</h2>
     <div class="done"><div class="box"><div><b>${esc(b.type)}</b> with ${esc(b.host)}</div><div>${esc(b.when)}</div><div>${esc(b.location)}</div></div></div>
     ${live ? `<div class="cals"><a href="?reschedule=${encodeURIComponent(b.cancel)}">Reschedule</a><a href="?cancel=${encodeURIComponent(b.cancel)}">Cancel</a></div>`
       : `<p class="lead">This link worked once and can't book again. <a href="?">Book online</a> or call (289) 999-2329.</p>`}</div>`, false);
+}
+
+// ---------- a link opened again while its payment isn't finished ----------
+// The time is only held, not booked. The button checks Stripe first (the payment may have just gone through);
+// otherwise it closes the old payment, releases the held time and the link, and starts the booking again.
+function showUnfinishedPayment(b) {
+  const linkT = S.params && S.params.t;
+  setHero("Your appointment isn't booked yet", "The payment wasn't finished.");
+  layout(`<div class="center"><h2>Payment not finished</h2>
+    <p class="lead">We're holding this time for a few minutes, but it isn't booked until the payment goes through. Choose your time again and pay to book it.</p>
+    <div class="done"><div class="box"><div><b>${esc(b.type)}</b> with ${esc(b.host)}</div><div>${esc(b.when)}</div><div>${esc(b.location)}</div></div></div>
+    <p><button class="btn" id="payAgain">Choose a time and pay</button></p>
+    <p class="lead">If you were charged, please don't pay again. Call us at <a href="tel:+12899992329">(289) 999-2329</a>.</p>
+    <div class="err" id="err"></div></div>`, false);
+  document.getElementById("payAgain").onclick = async (e) => {
+    e.target.disabled = true; e.target.textContent = "One moment…";
+    try {
+      const j = await api({}, { a:"abandon", c:b.cancel });
+      if (j.paid) return showPaid(b.cancel);
+      if (linkT) return start({ t:linkT }).catch((x) => fail(x.message));
+      location.href = "?";
+    } catch (ex) { e.target.disabled = false; e.target.textContent = "Choose a time and pay"; document.getElementById("err").textContent = ex.message; }
+  };
 }
 
 // ---------- "Any service" link: the client's answer picks the event ----------
