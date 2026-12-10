@@ -133,6 +133,8 @@
 <script>
 // ===== Settings =====
 const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
+// owner, 2026-12-10: the "Booking link not used" emails have their own function (booking-links)
+const LINKS_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-links";
 const BOOK_URL = "https://booking.mmtax.ca/";   // where index.html is published
 const LOGO = "https://mmtax-crm.onrender.com/logo.png";   // the CRM's logo
 const ICONS = {
@@ -164,8 +166,8 @@ function toast(msg) { const t = document.getElementById("toast"); t.textContent 
 const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
 const when = (iso) => fmt(iso, { weekday:"short", month:"short", day:"numeric", year:"numeric", hour:"numeric", minute:"2-digit" });
 
-async function api(a, body) {
-  const r = await fetch(API + "?a=" + a, { method:body ? "POST" : "GET", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:body ? JSON.stringify(body) : undefined });
+async function api(a, body, base = API) {
+  const r = await fetch(base + "?a=" + a, { method:body ? "POST" : "GET", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + token }, body:body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({ error:"Can't reach the booking service." }));
   if (r.status === 401 && a !== "sso") { token = ""; store.set("bk_admin", ""); showLogin(); throw new Error(j.error); }
   if (!r.ok || j.error) throw new Error(j.error || "Something went wrong.");
@@ -209,6 +211,8 @@ let zstartDone = false, zstartWanted = "";
   if (z) history.replaceState(null, "", location.pathname + location.hash); }
 async function refresh() {
   D = await api("state");
+  // how many "Booking link not used" emails each link got (owner, 2026-12-10); the page works without it
+  try { const r = await api("reminded", null, LINKS_API); for (const l of D.links || []) { const x = r.links[l.token]; if (x) { l.reminded = x.n; l.reminded_at = x.last; } } } catch {}
   { const z = zstartWanted; if (z && !zstartDone) { zstartDone = true; try { sessionStorage.removeItem("zstart"); } catch {} zoomStart(z); } }
   if (pendingHost) { const h = D.hosts.find((x) => x.id === pendingHost); editingHost = h ? JSON.parse(JSON.stringify(h)) : null; pendingHost = null; }
   render();
@@ -696,7 +700,7 @@ function bindMessages() {
     if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
     const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" || m.kind === "link_nudge" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
-    act(() => api("save_message", body), "Saved");
+    act(() => m.kind === "link_nudge" ? api("save_message", { id:m.id, hours_after:hours, subject:m.subject, body:m.body, active:m.active }, LINKS_API) : api("save_message", body), "Saved");
   };
   const del = el("mg_del");
   if (del) del.onclick = () => { if (!confirm("Remove this reminder? Clients won't get it anymore.")) return; const id = m.id; msgEdit = null; act(() => api("delete_message", { id }), "Removed"); };
@@ -1041,7 +1045,7 @@ function bindLinks() {
     lastLink = j.token; copy(linkUrl(lastLink));
   });
   root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
-  root.querySelectorAll("[data-relink]").forEach((b) => b.onclick = () => { if (confirm("Email this booking link to the client again?")) { let ext; act(async () => { ext = !!(await api("email_link", { token:b.dataset.relink })).extended; }, null).then(() => { if (ext !== undefined) toast(ext ? "Emailed. The link now works 7 more days." : "Emailed"); }); } });
+  root.querySelectorAll("[data-relink]").forEach((b) => b.onclick = () => { if (confirm("Email this booking link to the client again?")) { let ext; act(async () => { ext = !!(await api("email_link", { token:b.dataset.relink }, LINKS_API)).extended; }, null).then(() => { if (ext !== undefined) toast(ext ? "Emailed. The link now works 7 more days." : "Emailed"); }); } });
   root.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = () => { if (confirm("Cancel this link? The client won't be able to use it.")) act(() => api("revoke_link", { token:b.dataset.revoke }), "Link cancelled"); });
 }
 
