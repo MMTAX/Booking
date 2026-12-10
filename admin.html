@@ -716,6 +716,9 @@ function evHoursEditor(t, h) {
 // Business days skip weekends and office-closed days: booking on a Friday with 2 → Tuesday at the earliest.
 let evNotice = null; // { type_id, val } while the editor is open
 const noticeOf = (typeId, hostId) => { const x = (D.event_hours || []).find((r) => r.event_type_id === typeId && r.host_id === hostId); return x && x.min_notice_days != null ? x.min_notice_days : null; };
+// owner, 2026-12-10: a short line of a person's limits for the Team list
+const limitsText = (h) => [h.max_per_day ? `Max ${h.max_per_day} a day` : "", h.max_per_week ? `${h.max_per_week} a week` : "",
+  h.buffer_min ? `${h.buffer_min} min break` : "", h.min_notice_days != null ? daysText(h.min_notice_days) + " notice" : ""].filter(Boolean).join(" · ");
 const daysText = (n) => n === 0 ? "Same day OK" : n === 1 ? "1 business day" : n + " business days";
 const eventNoticeText = (t) => t.min_notice_hours ? `Event: ${t.min_notice_hours} hour${t.min_notice_hours === 1 ? "" : "s"}` : "Event: no minimum";
 function evNoticeEditor(t, h) {
@@ -813,6 +816,11 @@ function teamView() {
       <table class="daygrid">${order.map((d) => `<tr><td>${DAYS[d]}</td><td>${(h.weekly_hours[d] || []).map((r, i) =>
         `<span class="range"><input type="time" data-d="${d}" data-i="${i}" data-k="0" value="${r[0]}">–<input type="time" data-d="${d}" data-i="${i}" data-k="1" value="${r[1]}"><button class="x" data-rm="${d}:${i}" title="Remove">✕</button></span>`).join("") || `<span class="muted">Off</span> `}
         <button class="btn sec sm" data-add="${d}">+ Add hours</button></td></tr>`).join("")}</table>
+      <h3>Limits</h3><p class="small muted">Leave a box empty for no limit. They apply to all of ${first || "this person"}'s events, on the website and on links.</p>
+      <div class="grid"><div><label>Most meetings a day</label><input id="h_maxday" type="number" min="1" max="50" value="${h.max_per_day ?? ""}" placeholder="No limit"><div class="small muted">When the day is full, clients see no more times with ${first || "this person"} that day.</div></div>
+      <div><label>Most meetings a week</label><input id="h_maxweek" type="number" min="1" max="200" value="${h.max_per_week ?? ""}" placeholder="No limit"><div class="small muted">Monday to Sunday.</div></div>
+      <div><label>Break between meetings (minutes)</label><input id="h_gap" type="number" min="0" max="240" step="5" value="${h.buffer_min ?? ""}" placeholder="None"><div class="small muted">Free time kept before and after each meeting, and around Outlook busy times. An event's own break is used if it is longer.</div></div>
+      <div><label>Notice for all events</label><select id="h_notice">${[["", "Use each event's notice"], ["0", "Same day OK"], ...[1,2,3,4,5,7,10].map((n) => [String(n), daysText(n)])].map(([v, l]) => `<option value="${v}" ${String(h.min_notice_days ?? "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><div class="small muted">How far ahead clients must book ${first || "this person"}, in business days. A notice set on one event (in the table above) wins.</div></div></div>
       ${!h.id ? `<h3>Which appointments do they take?</h3><div class="chk">${D.types.filter((t) => t.active).map((t) => `<label><input type="checkbox" class="h_type" value="${t.id}" checked> ${esc(t.name)}</label>`).join("")}</div>` : ""}
       <div class="chk" style="margin-top:14px"><label><input type="checkbox" id="h_active" ${h.active !== false ? "checked" : ""}> Active (can be booked)</label></div>
       <div class="row" style="margin-top:16px"><button class="btn" id="h_save">Save</button><button class="btn sec" id="h_back">Back</button>
@@ -822,7 +830,7 @@ function teamView() {
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Team (${D.hosts.filter((h) => h.active).length} active)</h2><button class="btn" id="h_new">+ Add team member</button></div>
     <table style="margin-top:12px"><tr><th>Name</th><th>Hours</th><th>Appointments</th><th>Upcoming</th><th></th></tr>
     ${D.hosts.map((h) => `<tr style="${h.active ? "" : "opacity:.55"}"><td><div class="who">${avatar(h)}<div><button class="namelink" data-hedit="${h.id}">${esc(h.name)}</button>${h.active ? "" : ` <span class="pill p-off">Inactive</span>`}${h.title ? `<div class="small">${esc(h.title)}</div>` : ""}<div class="small muted">${esc(h.email)}${h.calendar_mailbox !== h.email ? " · calendar: " + esc(h.calendar_mailbox) : ""}</div></div></div></td>
-      <td class="small">${esc(hoursSummary(h.weekly_hours))}${(D.event_hours || []).filter((x) => x.host_id === h.id).map((x) => `<div class="muted">${esc((D.types.find((t) => t.id === x.event_type_id) || {}).name || "")}: own hours</div>`).join("")}</td>
+      <td class="small">${esc(hoursSummary(h.weekly_hours))}${limitsText(h) ? `<div class="muted">${esc(limitsText(h))}</div>` : ""}${(D.event_hours || []).filter((x) => x.host_id === h.id).map((x) => `<div class="muted">${esc((D.types.find((t) => t.id === x.event_type_id) || {}).name || "")}: own hours</div>`).join("")}</td>
       <td class="small">${D.types.filter((t) => t.host_ids.includes(h.id)).map((t) => esc(t.name)).join(", ") || "—"}</td>
       <td>${h.upcoming}</td>
       <td class="row"><button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
@@ -837,7 +845,10 @@ function bindTeam() {
     return;
   }
   const h = editingHost;
-  const keep = () => { h.title = document.getElementById("h_title").value; { const pv = document.getElementById("h_photo").value.trim(); if (pv !== "(uploaded photo)") h.photo_url = pv; } h.name = document.getElementById("h_name").value; h.email = document.getElementById("h_email").value; h.calendar_mailbox = document.getElementById("h_cal").value; h.sort = +document.getElementById("h_sort").value; h.active = document.getElementById("h_active").checked; };
+  const keep = () => { h.title = document.getElementById("h_title").value; { const pv = document.getElementById("h_photo").value.trim(); if (pv !== "(uploaded photo)") h.photo_url = pv; } h.name = document.getElementById("h_name").value; h.email = document.getElementById("h_email").value; h.calendar_mailbox = document.getElementById("h_cal").value; h.sort = +document.getElementById("h_sort").value; h.active = document.getElementById("h_active").checked;
+    // owner, 2026-12-10: limits per person (empty = no limit)
+    const num = (id) => { const x = document.getElementById(id).value.trim(); return x === "" ? null : +x; };
+    h.max_per_day = num("h_maxday"); h.max_per_week = num("h_maxweek"); h.buffer_min = num("h_gap"); h.min_notice_days = num("h_notice"); };
   // owner, 2026-12-01: upload a team photo; it is cropped to a square and shrunk to 320 px before saving
   document.getElementById("h_photofile").onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -877,6 +888,7 @@ function bindTeam() {
     keep();
     try {
       await api("save_host", { id:h.id, title:h.title, photo_url:h.photo_url, name:h.name, email:h.email, calendar_mailbox:h.calendar_mailbox || h.email, sort:h.sort, active:h.active, weekly_hours:h.weekly_hours,
+        max_per_day:h.max_per_day, max_per_week:h.max_per_week, buffer_min:h.buffer_min, min_notice_days:h.min_notice_days,
         event_type_ids:[...root.querySelectorAll(".h_type:checked")].map((c) => +c.value) });
       editingHost = null; toast("Saved"); await refresh();
     } catch (e) { document.getElementById("h_err").textContent = e.message; }
