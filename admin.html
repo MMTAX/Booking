@@ -577,6 +577,16 @@ const FILL = [["first_name","Client's first name","Sam"],["name","Client's full 
   ["length","Length","30 minutes"],["where","Where (We'll call you / At our office: … / On Microsoft Teams:)","On Microsoft Teams:"],
   ["join_link","Teams or Zoom link (empty otherwise)","https://teams.microsoft.com/l/meetup-join/…"],["change_link","Link to change the time","https://booking.mmtax.ca/?reschedule=7cvswgABCDEFGHIJKLMNOPQR"],
   ["cancel_link","Link to cancel","https://booking.mmtax.ca/?cancel=7cvswgABCDEFGHIJKLMNOPQR"],["phone","Client's phone","(905) 555-0100"],["office_address","Office address",""],["book_link","Booking page, to book a new time","https://booking.mmtax.ca"]];
+// owner, 2026-12-10: fill-in words for the "Booking link not used" emails (about a link, not a booking)
+const LINK_FILL = [["first_name","Client's first name (a company: its director's)","Sam"],["name","Name on the link","Sam Client"],["service","Appointment","Income Tax Review"],
+  ["accountant","Accountant on the link (else “our team”)","our team"],["book_link","The client's booking link (on its own line: a “Book a time” button)","https://booking.mmtax.ca?t=AbCdEf123"],["expires","Last day the link works","Monday, December 21"]];
+const linkSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { const f = LINK_FILL.find((x) => x[0] === k); return f ? f[2] : all; });
+function linkEmailPreview(subject, body) {
+  let b = String(body || ""); if (!b.includes("{book_link}")) b += "\n\n{book_link}";
+  const blocks = b.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => x === "{book_link}"
+    ? `<p style="margin:10px 0"><span class="btn sm" style="pointer-events:none">Book a time</span></p>` : `<p style="margin:6px 0">${esc(linkSample(x)).replace(/\n/g, "<br>")}</p>`).join("");
+  return `<div class="small muted">Subject</div><div style="font-weight:600;margin-bottom:8px">${esc(linkSample(subject).replace(/\s+/g, " "))}</div>${blocks}`;
+}
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
 const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
@@ -594,7 +604,10 @@ function msgEditor(m) {
   const sms = m.channel === "sms";
   return `<div style="background:var(--sunk);border-radius:10px;padding:12px 14px;margin-top:8px">
     ${m.kind === "missed" ? `<div class="row" style="margin-bottom:8px"><span class="small">Sent when a meeting is marked <b>Not attended</b> (in the CRM or here).</span><label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>` : ""}
-    ${m.kind !== "confirm" && m.kind !== "missed" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
+    ${m.kind === "link_nudge" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="30" id="mg_n" value="${m.n}" style="width:80px"><input type="hidden" id="mg_unit" value="d">
+      <span class="small">days after the link was sent</span><label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label></div>
+      <div class="small muted" style="margin:-2px 0 8px">Only while the link still works, and only Monday to Friday, 9 a.m. to 6 p.m. Not sent if the client booked (any way), has an upcoming appointment, or got a newer link.</div>` : ""}
+    ${m.kind !== "confirm" && m.kind !== "missed" && m.kind !== "link_nudge" ? `<div class="row" style="margin-bottom:8px"><label style="margin:0">Send</label><input type="number" min="1" max="${m.unit === "d" ? 30 : 720}" id="mg_n" value="${m.n}" style="width:80px">
       <select id="mg_unit"><option value="h" ${m.unit === "h" ? "selected" : ""}>hours ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option><option value="d" ${m.unit === "d" ? "selected" : ""}>days ${m.kind === "thanks" ? "after the meeting ends" : "before"}</option></select>
       <label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_active" ${m.active ? "checked" : ""}> On</label>
       ${sms && m.kind === "reminder" ? `<label class="small" style="margin:0 0 0 10px;display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mg_ask" ${m.ask_confirm ? "checked" : ""}> Ask to reply C to confirm</label>` : ""}</div>
@@ -604,7 +617,7 @@ function msgEditor(m) {
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
       ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Sent only after the meeting is marked Attended (within a day of the meeting).</div>` : ""}
-      <div class="small muted" style="margin-top:6px">${sms ? "Long web addresses (change or cancel, Teams, Zoom, your review link) are sent as short MMTAX links, like in the preview." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
+      <div class="small muted" style="margin-top:6px">${m.kind === "link_nudge" ? "Leave a blank line between paragraphs. Put {book_link} on its own line for a “Book a time” button; it's added at the end if you leave it out." : sms ? "Long web addresses (change or cancel, Teams, Zoom, your review link) are sent as short MMTAX links, like in the preview." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
       ${m.id && m.kind === "reminder" ? `<button class="btn danger sm" id="mg_del">Remove this reminder</button>` : ""}</div></div>`;
@@ -628,16 +641,30 @@ function messagesView() {
       ${adding ? `<div style="border-top:1px solid var(--line);padding:10px 0"><b>New reminder</b>${msgEditor(msgEdit)}</div>` : `<div style="border-top:1px solid var(--line);padding-top:10px"><button class="btn sec sm" data-mgadd="${channel}">+ Add ${channel === "sms" ? "text" : "email"} reminder</button></div>`}`;
   };
   return `<div class="card"><h2>Emails</h2><p class="small muted" style="margin:0 0 6px">Sent to every client. Reminders skip bookings made too close to the time (for example, a 24-hour reminder needs the booking made at least 12 hours ahead).</p>${list("email")}</div>
+    ${nudgeCard()}
     <div class="card" style="margin-top:14px"><h2>Texts</h2><p class="small muted" style="margin:0 0 6px">Sent only to clients who ticked “Text me about this appointment”.${D.texts_connected ? "" : " <b>Texts aren't connected yet</b> (RingCentral keys in Supabase)."}</p>${list("sms")}</div>
     <div class="card" style="margin-top:14px"><h2>Fill-in words</h2><p class="small muted" style="margin:0 0 8px">Type these in a subject, message or text; each booking fills them in. Click one to copy it.</p>
       <div class="chk">${FILL.map(([k, l]) => `<button class="btn sec sm" data-mgcopy="{${k}}" title="${esc(l)}">{${k}}</button>`).join("")}</div>
       <table style="margin-top:10px">${FILL.map(([k, l]) => `<tr><td class="small"><code>{${k}}</code></td><td class="small muted">${esc(l)}</td></tr>`).join("")}<tr><td class="small"><code>{details}</code>, <code>{links}</code></td><td class="small muted">Emails only: the appointment box; the Reschedule · Cancel links</td></tr></table></div>`;
 }
+// owner, 2026-12-10 (the review: about 4 in 10 booking links are never used, and nobody follows up)
+function nudgeCard() {
+  const items = (D.messages || []).filter((m) => m.kind === "link_nudge").sort((a, b) => a.hours_after - b.hours_after);
+  if (!items.length) return "";
+  const row = (m) => {
+    const open = msgEdit && msgEdit.id === m.id, d = m.hours_after / 24;
+    return `<div style="border-top:1px solid var(--line);padding:10px 0"><div class="row" style="justify-content:space-between"><div><b>Link not used <span class="muted small">· ${m.hours_after % 24 ? m.hours_after + " hours" : d === 1 ? "1 day" : d + " days"} after the link was sent</span></b> ${m.active ? `<span class="pill p-ok">On</span>` : `<span class="pill p-off">Off</span>`}<div class="small muted" style="margin-top:2px">${esc(m.subject || "")}</div></div>
+      ${open ? "" : `<button class="btn sec sm" data-mgedit="${m.id}">Edit</button>`}</div>${open ? msgEditor(msgEdit) : ""}</div>`;
+  };
+  return `<div class="card" style="margin-top:14px"><h2>Booking link not used</h2><p class="small muted" style="margin:0 0 6px">Emails to a client who got a one-time booking link (from the CRM, Outlook or One-time links) and hasn't booked. Not sent for mailings or office bookings. You can also click <b>Email again</b> on a link under One-time links.</p>
+    ${items.map(row).join("")}
+    <p class="small muted" style="margin:10px 0 0">Fill-in words: ${LINK_FILL.map(([k, l]) => `<code title="${esc(l)}">{${k}}</code>`).join(" ")}</p></div>`;
+}
 function bindMessages() {
   root.querySelectorAll("[data-mgcopy]").forEach((b) => b.onclick = () => copy(b.dataset.mgcopy));
   root.querySelectorAll("[data-mgedit]").forEach((b) => b.onclick = () => {
     const m = D.messages.find((x) => x.id === +b.dataset.mgedit);
-    const h = m.kind === "thanks" ? m.hours_after : m.hours_before, days = h && h % 24 === 0;
+    const h = m.kind === "thanks" || m.kind === "link_nudge" ? m.hours_after : m.hours_before, days = h && h % 24 === 0;
     msgEdit = { id:m.id, channel:m.channel, kind:m.kind, ask_confirm:!!m.ask_confirm, n: h ? (days ? h / 24 : h) : 0, unit: days ? "d" : "h", subject:m.subject || "", body:m.body, active:m.active };
     render();
   });
@@ -654,7 +681,7 @@ function bindMessages() {
     if (el("mg_n")) { m.n = el("mg_n").value; m.unit = el("mg_unit").value; }
     if (el("mg_active")) m.active = el("mg_active").checked;
     if (el("mg_ask")) m.ask_confirm = el("mg_ask").checked;
-    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : emailPreview(m.subject, m.body, m.kind);
+    el("mg_prev").innerHTML = m.channel === "sms" ? esc(smsPreview(m.body)) : m.kind === "link_nudge" ? linkEmailPreview(m.subject, m.body) : emailPreview(m.subject, m.body, m.kind);
     if (m.channel === "sms") { const n = smsPreview(m.body).length; el("mg_count").textContent = `About ${n} characters with a sample client${n > 160 ? ` (${Math.ceil(n / 153)} text parts)` : ""}.`; }
   };
   ["mg_body","mg_subject","mg_n","mg_unit","mg_active","mg_ask"].forEach((id) => { const x = el(id); if (x) x.oninput = x.onchange = sync; });
@@ -662,11 +689,12 @@ function bindMessages() {
   el("mg_cancel").onclick = () => { msgEdit = null; render(); };
   el("mg_save").onclick = () => {
     sync();
-    const timed = m.kind === "reminder" || m.kind === "thanks";
+    const timed = m.kind === "reminder" || m.kind === "thanks" || m.kind === "link_nudge";
     const hours = timed ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
+    if (m.kind === "link_nudge" && !(hours >= 24 && hours <= 720)) return alert("A link reminder goes between 1 and 30 days after the link was sent.");
     if (timed && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
     if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
-    const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
+    const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" || m.kind === "link_nudge" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
     act(() => api("save_message", body), "Saved");
   };
@@ -932,6 +960,8 @@ function linksView() {
   const people = `<option value="">Anyone on the team</option>` + D.hosts.filter((h) => h.active).map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join("");
   const opts = active.map((t) => `<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)} (${t.duration_min} min)${t.price_cents ? " · " + moneyF(t.price_cents, t.currency) : ""}</option>`).join("");
   const typeName = (id) => id == null ? "Any service" : D.types.find((t) => t.id === id)?.name || "";
+  // owner, 2026-12-10: "Email again" on a link nobody used (an expired one gets 7 more days)
+  const again = (l) => !l.used_at && !l.revoked_at && !l.other_for && !!l.recipient_email;
   const status = (l) => l.used_at ? `<span class="pill p-ok">Booked${l.booked_for ? " · " + esc(when(l.booked_for)) : ""}</span>` : l.revoked_at ? `<span class="pill p-off">Cancelled</span>`
     : l.other_for ? `<span class="pill p-ok">Booked · ${esc(when(l.other_for))}</span><div class="small muted">with ${esc(l.other_host || "")}, not through this link</div>`
     : (l.expires_at && new Date(l.expires_at) < Date.now()) ? `<span class="pill p-off">Expired</span>` : `<span class="pill p-blue">Not booked yet</span>`;
@@ -969,8 +999,8 @@ function linksView() {
     ${D.links.length ? `<h3>Recent single links</h3><table><tr><th>Created</th><th>For</th><th>Event</th><th>Status</th><th></th></tr>${D.links.map((l) => {
       const open = !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < Date.now());
       return `<tr><td class="small">${esc(fmt(l.created_at, { month:"short", day:"numeric", hour:"numeric", minute:"2-digit" }))}</td><td>${esc(l.label || "—")}${l.recipient_email ? `<div class="small muted">${esc(l.recipient_email)}</div>` : ""}</td>
-      <td>${esc(typeName(l.event_type_id))}${l.duration_min ? ` · ${l.duration_min >= 60 ? (l.duration_min / 60) + " h" : l.duration_min + " min"}` : ""}${l.host_id ? `<div class="small muted">with ${esc(hostName(l.host_id))}</div>` : ""}</td><td>${status(l)}${l.expires_at && open ? `<div class="small muted">until ${esc(fmt(l.expires_at, { month:"short", day:"numeric" }))}</div>` : ""}</td>
-      <td class="row">${open ? `<button class="btn sec sm" data-copy="${esc(linkUrl(l.token))}">Copy</button><button class="btn danger sm" data-revoke="${l.token}">Cancel</button>` : ""}</td></tr>`; }).join("")}</table>` : ""}</div>`;
+      <td>${esc(typeName(l.event_type_id))}${l.duration_min ? ` · ${l.duration_min >= 60 ? (l.duration_min / 60) + " h" : l.duration_min + " min"}` : ""}${l.host_id ? `<div class="small muted">with ${esc(hostName(l.host_id))}</div>` : ""}</td><td>${status(l)}${l.expires_at && open ? `<div class="small muted">until ${esc(fmt(l.expires_at, { month:"short", day:"numeric" }))}</div>` : ""}${l.reminded && !l.used_at ? `<div class="small muted">reminded ${l.reminded === 1 ? "once" : l.reminded + " times"}, last ${esc(fmt(l.reminded_at, { month:"short", day:"numeric" }))}</div>` : ""}</td>
+      <td class="row">${open ? `<button class="btn sec sm" data-copy="${esc(linkUrl(l.token))}">Copy</button>` : ""}${again(l) ? `<button class="btn sec sm" data-relink="${l.token}" title="Email this link to the client again${open ? "" : " (it gets 7 more days)"}">Email again</button>` : ""}${open ? `<button class="btn danger sm" data-revoke="${l.token}">Cancel</button>` : ""}</td></tr>`; }).join("")}</table>` : ""}</div>`;
 }
 function bindLinks() {
   const bl = document.getElementById("bl"), bc = document.getElementById("bcount");
@@ -1011,6 +1041,7 @@ function bindLinks() {
     lastLink = j.token; copy(linkUrl(lastLink));
   });
   root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
+  root.querySelectorAll("[data-relink]").forEach((b) => b.onclick = () => { if (confirm("Email this booking link to the client again?")) { let ext; act(async () => { ext = !!(await api("email_link", { token:b.dataset.relink })).extended; }, null).then(() => { if (ext !== undefined) toast(ext ? "Emailed. The link now works 7 more days." : "Emailed"); }); } });
   root.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = () => { if (confirm("Cancel this link? The client won't be able to use it.")) act(() => api("revoke_link", { token:b.dataset.revoke }), "Link cancelled"); });
 }
 
