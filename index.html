@@ -219,10 +219,10 @@ function steps(active) {
   const idx = list.findIndex(([k]) => k === (active === "who" ? "time" : active));
   document.getElementById("steps").innerHTML = list.map(([k, l], i) => `<li class="${i === idx ? "on" : i < idx ? "done" : ""}"><b>${i < idx ? "✓" : i + 1}</b>${l}</li>`).join("");
 }
-function layout(content, withSummary = true) {
+function layout(content, withSummary = true, keepScroll = false) {
   main.className = withSummary ? "" : "single";
   main.innerHTML = withSummary ? `<div class="panel">${content}</div><aside>${summary()}<div class="help"><b>Questions?</b>Call us at (289) 999-2329 or email <a href="mailto:accounting@mmtax.ca">accounting@mmtax.ca</a>.</div></aside>` : `<div class="panel">${content}</div>`;
-  window.scrollTo({ top:0, behavior:"smooth" });
+  if (!keepScroll) window.scrollTo({ top:0, behavior:"smooth" });
 }
 function summary() {
   const t = S.type, who = S.pickHost !== "any" ? hostById(S.pickHost) : S.host !== "any" ? hostById(S.host) : null;
@@ -237,6 +237,14 @@ function summary() {
 }
 function fail(msg) {
   steps("none"); setHero("Book an appointment", "");
+  // An expired or cancelled one-time link (the review, 2026-12-10: it led only to the paid booking page): say how to get
+  // a new link instead.
+  if (/booking link has (expired|been cancelled)/i.test(msg)) {
+    const mail = "mailto:accounting@mmtax.ca?subject=" + encodeURIComponent("New booking link, please") + "&body=" + encodeURIComponent("Hello,\n\nMy booking link no longer works. Please send me a new one.\n\nName:\nPhone:\n");
+    return layout(`<div class="center"><h2>This link no longer works</h2><p class="lead" style="margin-top:10px">${esc(msg)} We'll gladly send you a new one.</p>
+      <p class="lead">Call us at <a href="tel:+12899992329">(289) 999-2329</a>, or email us and we'll reply with a new link.</p>
+      <a class="btn" style="display:inline-block;text-decoration:none" href="${mail}">Email us for a new link</a></div>`, false);
+  }
   layout(`<div class="center"><h2>Sorry</h2><p class="lead" style="margin-top:10px">${esc(msg)}</p><a class="btn" style="display:inline-block;text-decoration:none" href="?">Book online</a></div>`, false);
 }
 
@@ -328,7 +336,9 @@ async function showTime() {
   if (!S.day && first) S.day = first;
   renderTime();
 }
-function renderTime() {
+// how = "day": a day was tapped; "month": the month changed. Both keep the page where it is (the review, 2026-12-10: on
+// phones, tapping a day jumped back to the top and the times were far below, so it looked like nothing happened).
+function renderTime(how = "") {
   const y = S.month.getUTCFullYear(), m = S.month.getUTCMonth();
   const firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay(), days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const now = new Date(), thisMonth = Date.UTC(now.getFullYear(), now.getMonth(), 1);
@@ -353,13 +363,16 @@ function renderTime() {
       ${S.day ? `<div class="dayhead">${esc(dayFmt(S.day, { weekday:"long", month:"long", day:"numeric" }))}</div>
         <div class="times">${times.map(([t, ids, busy]) => { const free = slotFree(ids); const show = free ? ids : (busy || []);
           return `<button data-time="${t}" class="${free ? "" : "busy"}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${free ? "" : `<span class="busytag">Busy</span>`}${many ? `<span class="names">${esc(show.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`; }).join("") || `<p class="lead">No times this day.</p>`}</div>`
-      : `<p class="lead">${Object.keys(S.slots).length ? "Pick a green day to see times." : "No open times this month. Try the next month."}</p>`}
-    </div></div>`);
+      : Object.keys(S.slots).length ? `<p class="lead">Pick a green day to see times.</p>` : noTimes()}
+    </div></div>`, true, !!how);
+  if (how === "day") { const dh = main.querySelector(".dayhead"); if (dh && dh.getBoundingClientRect().top > window.innerHeight * 0.55) dh.scrollIntoView({ behavior:"smooth", block:"start" }); }
   const back = document.getElementById("back");
   if (back) back.onclick = () => S.hosts.length > 1 ? showHosts() : showServices();
+  const anyone = document.getElementById("anyone");
+  if (anyone) anyone.onclick = () => { S.host = "any"; S.slots = {}; S.loaded.clear(); S.day = null; showTime(); };
   const sw = document.getElementById("switch");
   if (sw) sw.onclick = () => { S.host = S.host === "any" ? String(S.booking.host_id) : "any"; S.slots = {}; S.loaded.clear(); S.day = null; showTime(); };
-  main.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => { S.day = b.dataset.day; const [yy, mm] = S.day.split("-").map(Number); S.month = new Date(Date.UTC(yy, mm - 1, 1)); renderTime(); });
+  main.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => { S.day = b.dataset.day; const [yy, mm] = S.day.split("-").map(Number); S.month = new Date(Date.UTC(yy, mm - 1, 1)); renderTime("day"); });
   main.querySelectorAll("[data-time]").forEach((b) => b.onclick = () => {
     S.time = b.dataset.time;
     const entry = slotList(S.day).find(([t]) => t === S.time) || [, [], []];
@@ -384,7 +397,13 @@ async function changeMonth(n) {
   try { await loadMonth(); } catch (e) { alert(e.message); }
   const first = Object.keys(S.slots).filter((k) => k.startsWith(monthKey())).sort()[0];
   if (first) S.day = first;
-  renderTime();
+  renderTime("month");
+}
+/** No open times (the review, 2026-12-10: the page only said "Try the next month"): say what to do, with the office
+ *  phone, and offer "Anyone available" when one accountant was picked. */
+function noTimes() {
+  const one = S.host !== "any" && S.hosts.length > 1 && S.mode !== "reschedule";
+  return `<p class="lead">No open times this month.</p><p class="lead" style="margin-top:8px">Try the next month (›)${one ? ", or see every accountant's times" : ""}. If nothing fits, call us at <a href="tel:+12899992329">(289) 999-2329</a> and we'll find a time.</p>${one ? `<button class="chip" id="anyone" style="margin-top:8px">See Anyone available</button>` : ""}`;
 }
 /** A time is free when the chosen accountant (or, for "Anyone", someone) is free then. */
 function slotFree(ids) { return S.host !== "any" ? ids.includes(+S.host) : ids.length > 0; }
