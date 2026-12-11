@@ -139,6 +139,8 @@
 const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin";
 // owner, 2026-12-10: the "Booking link not used" emails have their own function (booking-links)
 const LINKS_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-links";
+// owner, 2026-12-11: the thank-you + review messages may go right after the meeting; saved by booking-review
+const REVIEW_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-review";
 const BOOK_URL = "https://booking.mmtax.ca/";   // where index.html is published
 const LOGO = "https://mmtax-crm.onrender.com/logo.png";   // the CRM's logo
 const ICONS = {
@@ -661,7 +663,8 @@ function linkEmailPreview(subject, body) {
   return `<div class="small muted">Subject</div><div style="font-weight:600;margin-bottom:8px">${esc(linkSample(subject).replace(/\s+/g, " "))}</div>${blocks}`;
 }
 const fillSample = (t) => String(t || "").replace(/\{(\w+)\}/g, (all, k) => { if (k === "office_address") return D.settings.office_address || ""; const f = FILL.find((x) => x[0] === k); return f ? f[2] : all; }).replace(/([ap]\.m)\.\./g, "$1.");
-const afterText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
+// owner, 2026-12-11: the thank-you + review messages go right away (0 hours after the meeting)
+const afterText = (h) => !h ? "right after the meeting" : h % 24 === 0 ? (h / 24 === 1 ? "1 day after the meeting" : h / 24 + " days after the meeting") : (h === 1 ? "1 hour after the meeting" : h + " hours after the meeting");
 const whenText = (h) => h % 24 === 0 ? (h / 24 === 1 ? "1 day before" : h / 24 + " days before") : (h === 1 ? "1 hour before" : h + " hours before");
 // owner, 2026-12-08: no "Reply STOP" line, and long web addresses become short MMTAX links (as the real texts do)
 const SHORT_SAMPLE = () => "https://booking.mmtax.ca?go=k3f9a2";
@@ -689,7 +692,7 @@ function msgEditor(m) {
       ${sms ? "" : `<label>Subject</label><input id="mg_subject" style="width:100%" value="${esc(m.subject || "")}">`}
       <label>${sms ? "Text" : "Message"}</label><textarea id="mg_body" rows="${sms ? 5 : 10}">${esc(m.body)}</textarea>
       <div class="small muted" id="mg_count"></div>
-      ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Sent only after the meeting is marked Attended (within a day of the meeting).</div>` : ""}
+      ${m.kind === "thanks" ? `<div class="small" style="margin-top:6px"><b>Put your Google review link in the text</b> (replace PASTE-YOUR-REVIEW-LINK-HERE), then tick On and Save. Sent only after the meeting is marked Attended (within a day of the meeting). 0 hours = right away. Not sent again to a client who got one in the last 12 months.</div>` : ""}
       <div class="small muted" style="margin-top:6px">${m.kind === "link_nudge" ? "Leave a blank line between paragraphs. Put {book_link} on its own line for a “Book a time” button; it's added at the end if you leave it out." : sms ? "Long web addresses (change or cancel, Teams, Zoom, your review link) are sent as short MMTAX links, like in the preview." : "Leave a blank line between paragraphs. {details} puts the appointment box and {links} the Reschedule · Cancel links; they're added at the end if you leave them out."}</div>
     </div><div><label>Preview (sample client)</label><div id="mg_prev" style="background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;white-space:${sms ? "normal" : "normal"}"></div></div></div>
     <div class="row" style="margin-top:10px"><button class="btn sm" id="mg_save">Save</button><button class="btn sec sm" id="mg_cancel">Cancel</button>
@@ -765,11 +768,11 @@ function bindMessages() {
     const timed = m.kind === "reminder" || m.kind === "thanks" || m.kind === "link_nudge";
     const hours = timed ? Math.round(+m.n * (m.unit === "d" ? 24 : 1)) : null;
     if (m.kind === "link_nudge" && !(hours >= 24 && hours <= 720)) return alert("A link reminder goes between 1 and 30 days after the link was sent.");
-    if (timed && !(hours >= 1 && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you text goes between 1 hour and 30 days after the meeting." : "A reminder goes between 1 hour and 30 days before.");
+    if (timed && !(hours >= (m.kind === "thanks" ? 0 : 1) && hours <= 720)) return alert(m.kind === "thanks" ? "The thank-you goes right after the meeting (0 hours) or up to 30 days after." : "A reminder goes between 1 hour and 30 days before.");
     if (m.kind === "thanks" && m.active && /PASTE-YOUR-REVIEW-LINK-HERE/i.test(m.body)) return alert("Paste your review link in the text first (replace PASTE-YOUR-REVIEW-LINK-HERE), or leave it Off.");
     const body = { id:m.id || undefined, channel:m.channel, hours_before: m.kind === "reminder" ? hours : null, hours_after: m.kind === "thanks" || m.kind === "link_nudge" ? hours : null, ask_confirm: !!m.ask_confirm, subject:m.subject, body:m.body, active:m.active };
     msgEdit = null;
-    act(() => m.kind === "link_nudge" ? api("save_message", { id:m.id, hours_after:hours, subject:m.subject, body:m.body, active:m.active }, LINKS_API) : api("save_message", body), "Saved");
+    act(() => m.kind === "thanks" ? api("save_message", { id:m.id, hours_after:hours, subject:m.subject, body:m.body, active:m.active }, REVIEW_API) : m.kind === "link_nudge" ? api("save_message", { id:m.id, hours_after:hours, subject:m.subject, body:m.body, active:m.active }, LINKS_API) : api("save_message", body), "Saved");
   };
   const del = el("mg_del");
   if (del) del.onclick = () => { if (!confirm("Remove this reminder? Clients won't get it anymore.")) return; const id = m.id; msgEdit = null; act(() => api("delete_message", { id }), "Removed"); };
