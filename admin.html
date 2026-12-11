@@ -553,13 +553,10 @@ function bindQuickLinks() {
     const url = BOOK_URL + "?type=" + encodeURIComponent(b.dataset.open) + (b.dataset.host ? "&with=" + b.dataset.host : "");
     navigator.clipboard.writeText(url).then(() => toast("Open link copied: anyone can book with it, many times"), () => prompt("Open link (anyone can book with it, many times):", url));
   });
-  root.querySelectorAll("[data-otl]").forEach((b) => b.onclick = async () => {
-    try {
-      const j = await api("create_link", { event_type_id:evVal(b.dataset.otl), host_id:+(b.dataset.host || 0) || null, expires_days:14 });
-      const url = BOOK_URL + "?t=" + j.token;
-      try { await navigator.clipboard.writeText(url); toast("One-time link copied: works for one booking, 14 days"); } catch { prompt("One-time link (works for one booking, 14 days):", url); }
-      await refresh();
-    } catch (e) { alert(e.message); }
+  // owner, 2026-12-11: "make the who is it for mandatory": the button opens the single-link form (event and person
+  // picked) so a name is typed, instead of making a link with no name
+  root.querySelectorAll("[data-otl]").forEach((b) => b.onclick = () => {
+    linkEvent = +b.dataset.otl; linkHost = +(b.dataset.host || 0) || null; focusSingle = true; tab = "links"; render();
   });
 }
 function openEvent(t, hostId) { editing = t; returnHost = hostId || null; tab = "events"; render(); }
@@ -1007,7 +1004,7 @@ function bindTeam() {
 }
 
 // ---------- One-time links ----------
-let lastLink = null, linkEvent = null, lastBatch = null;
+let lastLink = null, linkEvent = null, lastBatch = null, linkHost = null, focusSingle = false;
 const linkUrl = (tok) => BOOK_URL + "?t=" + tok;
 const evVal = (v) => v === "any" ? "any" : +v;
 function csvDownload(filename, rows) {
@@ -1065,8 +1062,8 @@ function linksView() {
 
     <div class="card"><h2>Single one-time link</h2><p class="small muted">For one client. It works for one booking only.</p>
     <div class="grid"><div><label>Event</label><select id="lt">${opts}</select></div>
-    <div><label>With</label><select id="lh">${people}</select></div>
-    <div><label>Who is it for?</label><input id="ll" placeholder="e.g. Gilaroo Inc."></div>
+    <div><label>With</label><select id="lh">${linkHost ? people.replace(`value="${linkHost}"`, `value="${linkHost}" selected`) : people}</select></div>
+    <div><label>Who is it for? (required)</label><input id="ll" required maxlength="120" placeholder="e.g. Gilaroo Inc."><div class="small err" id="ll_err" style="display:none;margin-top:4px">Fill in who this link is for.</div></div>
     <div><label>Their email (optional, fills in the form)</label><input id="lm" type="email"></div>
     <div><label>Length</label><select id="ld"><option value="">Event's usual length</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1½ hours</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option></select></div>
     <div><label>Expires after</label><select id="le"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="30">30 days</option><option value="0">Never</option></select></div></div>
@@ -1111,11 +1108,17 @@ function bindLinks() {
     } catch (ex) { alert(ex.message); }
   });
   root.querySelectorAll("[data-brv]").forEach((b) => b.onclick = () => { if (confirm(`Cancel all unused links in “${b.dataset.brv}”? People who already booked keep their appointment.`)) act(() => api("revoke_batch", { batch:b.dataset.brv }), "Unused links cancelled"); });
-  document.getElementById("mk").onclick = () => act(async () => {
-    const label = document.getElementById("ll").value, email = document.getElementById("lm").value.trim();
+  const ll = document.getElementById("ll"), llErr = document.getElementById("ll_err");
+  ll.oninput = () => { if (ll.value.trim()) { llErr.style.display = "none"; ll.style.borderColor = ""; } };
+  if (focusSingle) { focusSingle = false; ll.scrollIntoView({ block:"center" }); ll.focus(); }
+  document.getElementById("mk").onclick = () => {
+    // owner, 2026-12-11: a single link can't be made without "Who is it for?"
+    if (!ll.value.trim()) { llErr.style.display = ""; ll.style.borderColor = "var(--bad)"; ll.scrollIntoView({ block:"center" }); ll.focus(); return; }
+    return act(async () => {
+    const label = ll.value.trim(), email = document.getElementById("lm").value.trim();
     const j = await api("create_link", { event_type_id:evVal(document.getElementById("lt").value), host_id:+document.getElementById("lh").value || null, label, email, expires_days:+document.getElementById("le").value, duration_min:+document.getElementById("ld").value || null });
-    lastLink = j.token; copy(linkUrl(lastLink));
-  });
+    lastLink = j.token; linkHost = null; copy(linkUrl(lastLink));
+  }); };
   root.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => copy(b.dataset.copy));
   root.querySelectorAll("[data-relink]").forEach((b) => b.onclick = () => { if (confirm("Email this booking link to the client again?")) { let ext; act(async () => { ext = !!(await api("email_link", { token:b.dataset.relink }, LINKS_API)).extended; }, null).then(() => { if (ext !== undefined) toast(ext ? "Emailed. The link now works 7 more days." : "Emailed"); }); } });
   root.querySelectorAll("[data-revoke]").forEach((b) => b.onclick = () => { if (confirm("Cancel this link? The client won't be able to use it.")) act(() => api("revoke_link", { token:b.dataset.revoke }), "Link cancelled"); });
