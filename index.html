@@ -124,6 +124,15 @@
   .hp { position:absolute; left:-9999px; }
   .note { background:var(--accent-soft); border-left:2px solid var(--gold); border-radius:0; padding:12px 16px; font-size:14px; margin-top:16px; }
 
+  /* owner, 2026-12-11: "make the price and the fee more visible so they know from the beginning that there will be a charge" */
+  .pricebox { display:flex; gap:18px; align-items:center; border:1px solid var(--gold); border-left-width:3px; background:var(--iv); border-radius:var(--r); padding:14px 18px; margin:0 0 22px; font-size:14px; color:var(--fg); }
+  .pricebox .amt { flex:none; font:500 32px/1 var(--serif); font-variant-numeric:lining-nums; white-space:nowrap; }
+  .pricebox .amt small { display:block; font:500 10.5px var(--sans); letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin-top:6px; }
+  .pricebox b { display:block; font-weight:600; margin-bottom:2px; }
+  .paytotal { display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:14px 0; margin-top:22px; }
+  .paytotal span { color:var(--muted); font-size:13px; } .paytotal b { flex:none; font:500 26px var(--serif); font-variant-numeric:lining-nums; }
+  .svc .price { grid-column:2; justify-self:end; font:500 22px var(--serif); font-variant-numeric:lining-nums; color:var(--fg); }
+  .sum .bigprice { font:500 26px/1.1 var(--serif); color:var(--iv); font-variant-numeric:lining-nums; }
   aside { position:sticky; top:20px; display:grid; gap:14px; }
   .sum { background:var(--mid); color:var(--iv); border:1px solid var(--mid); border-radius:var(--r); padding:22px; }
   .sum h3 { display:flex; align-items:center; gap:12px; font:500 11px var(--sans); text-transform:uppercase; letter-spacing:.24em; color:var(--gold); margin-bottom:18px; }
@@ -151,8 +160,9 @@
   .center { text-align:center; padding:44px 20px; }
   footer { max-width:1160px; margin:0 auto; text-align:center; color:var(--muted); font-size:12px; letter-spacing:.04em; padding:22px 20px 32px; border-top:1px solid var(--line); }
 
-  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } aside { position:static; order:-1; } .help { display:none; } }
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } aside { position:static; order:-1; } .help { display:none; } html:not(.embed) .pricebox { display:none; } } /* phones: the summary above already shows the price */
   @media (max-width:640px) {
+    .pricebox { flex-direction:column; align-items:flex-start; gap:8px; padding:12px 14px; } .pricebox .amt { font-size:28px; } .pricebox .amt small { display:inline; margin:0 0 0 8px; }
     .steps { gap:10px; } .steps li { font-size:0; letter-spacing:0; gap:0; padding-bottom:6px; } .steps li b { font-size:11px; }
     main { padding:0 12px; } .panel { padding:20px 16px; } .panel h2 { font-size:26px; }
     .two { grid-template-columns:minmax(0,1fr); }
@@ -190,6 +200,11 @@ if (EMBED) {
 const LOC = { teams:["Microsoft Teams","Video call, link sent by email"], zoom:["Zoom","Video call, link sent by email"], phone:["Phone call","We call you"], office:["In person","At our Oakville office"] };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const money = (cents, cur) => new Intl.NumberFormat("en-CA", { style:"currency", currency:(cur || "cad").toUpperCase() }).format(cents / 100);
+// owner, 2026-12-11: show the price and the HST from the first screen. The price is stored with HST included (13%, Ontario).
+const priceParts = (t) => { const base = Math.round(t.price_cents / 1.13); return Math.round(base * 1.13) === t.price_cents ? { base, tax:t.price_cents - base } : null; };
+const isPaid = () => !!(S.type && S.type.price_cents > 0 && !S.staff && S.mode !== "reschedule");
+const priceBox = (t = S.type) => { const p = priceParts(t);
+  return `<div class="pricebox"><div class="amt">${money(t.price_cents, t.currency)}<small>${p ? "incl. HST" : "total"}</small></div><div><b>This is a paid appointment.</b>${p ? `${money(p.base, t.currency)} + 13% HST (${money(p.tax, t.currency)}). ` : ""}You pay by card when you book. Your time is confirmed once the payment goes through.</div></div>`; };
 let TZ = "America/Toronto";
 const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
 const dayFmt = (k, o) => new Intl.DateTimeFormat("en-CA", { timeZone:"UTC", ...o }).format(new Date(k + "T12:00:00Z"));
@@ -230,9 +245,9 @@ function summary() {
   return `<div class="sum"><h3>${S.mode === "reschedule" ? "Rescheduling" : "Your appointment"}</h3><dl>
     ${S.mode === "reschedule" ? `<div><dt>Currently</dt><dd>${esc(S.booking.when)}<br><span style="font-weight:400">with ${esc(S.booking.host)}</span></dd></div>` : ""}
     <div><dt>Service</dt><dd>${t ? `${esc(t.name)}<br><span style="font-weight:400;color:var(--muted)">${t.duration_min} minutes</span>` : e("Choose a service")}</dd></div>
+    ${isPaid() ? `<div><dt>Price</dt><dd><span class="bigprice">${money(t.price_cents, t.currency)}</span><br><span style="font-weight:400;font-size:13px">${priceParts(t) ? `${money(priceParts(t).base, t.currency)} + ${money(priceParts(t).tax, t.currency)} HST · ` : ""}paid by card when you book</span></dd></div>` : ""}
     <div><dt>Accountant</dt><dd>${who ? `<span class="who">${photo(who, "sm")}<span>${esc(who.name)}${who.title ? `<br><span style="font-weight:400;color:var(--muted);font-size:13px">${esc(who.title)}</span>` : ""}</span></span>` : t ? "Anyone available" : e("—")}</dd></div>
     <div><dt>Date &amp; time</dt><dd>${S.time ? `${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric" }))}<br>${esc(fmt(S.time, { hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}` : e("Choose a time")}</dd></div>
-    ${t && t.price_cents && S.mode !== "reschedule" ? `<div><dt>Price</dt><dd>${money(t.price_cents, t.currency)} <span style="font-weight:400;color:var(--muted);font-size:13px">paid online</span></dd></div>` : ""}
   </dl>${S.params.t ? `<div class="note">${S.staff ? "Office booking for the client: no card payment." : "Private one-time link: it works for one booking."}</div>` : ""}</div>`;
 }
 function fail(msg) {
@@ -302,7 +317,7 @@ function showServices() {
   else setHero("Book your appointment", S.linkT ? "This private link works for one booking." : "Choose a service, an accountant and a time.");
   layout(`<h2>What can we help you with?</h2><p class="lead">Choose what fits best and we'll show the right appointment.</p>
     <div class="svc">${S.choices.map((t) => `<button data-slug="${esc(t.slug)}"><h3>${esc(t.client_answer || t.name)}</h3><span class="go">Select</span>
-      <div><div class="meta">${esc(t.name)} · ${t.duration_min} minutes${t.price_cents ? " · " + money(t.price_cents, t.currency) : ""}</div>${t.description ? `<div style="margin-top:4px">${esc(t.description)}</div>` : ""}</div></button>`).join("")}</div>`, false);
+      <div><div class="meta">${esc(t.name)} · ${t.duration_min} minutes${t.price_cents && !S.staff ? ` · <b style="color:var(--fg)">${money(t.price_cents, t.currency)}</b> incl. HST, paid by card when you book` : t.price_cents ? " · " + money(t.price_cents, t.currency) : ""}</div>${t.description ? `<div style="margin-top:4px">${esc(t.description)}</div>` : ""}</div></button>`).join("")}</div>`, false);
   main.querySelectorAll("[data-slug]").forEach((b) => b.onclick = () => start(S.linkT ? { t:S.linkT, type:b.dataset.slug } : { type:b.dataset.slug }).catch((e) => fail(e.message)));
 }
 
@@ -323,8 +338,8 @@ async function start(params) {
     return showTime();
   }
   if (S.staff) setHero("Book for " + ((S.prefill && S.prefill.name) || "the client"), "Office booking: busy times are shown too, and you'll be asked to confirm. No card payment. The client gets the confirmation email.");
-  else setHero(params.t ? "Book your appointment" : "Book a " + S.type.name.toLowerCase(), params.t ? "This private link works for one booking."
-    : "Pick an accountant and a time." + (S.type.price_cents ? " Paid online by card when you book." : ""));
+  else setHero(params.t ? "Book your appointment" : "Book a " + S.type.name.toLowerCase(), (params.t ? "This private link works for one booking." : "Pick an accountant and a time.")
+    + (S.type.price_cents ? ` Price ${money(S.type.price_cents, S.type.currency)} (incl. HST), paid by card when you book.` : ""));
   if (S.hosts.length === 1) { S.host = String(S.hosts[0].id); return showTime(); }
   if (q.get("with") && S.hosts.some((h) => String(h.id) === q.get("with"))) { S.host = q.get("with"); return showTime(); }
   showHosts();
@@ -334,7 +349,7 @@ async function start(params) {
 function showHosts() {
   S.step = "host"; steps("host");
   layout(`${S.anyLink ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
-    <h2>Who would you like to meet?</h2><p class="lead">Pick an accountant, or choose “Anyone available” to see the most times.</p>
+    ${isPaid() ? priceBox() : ""}<h2>Who would you like to meet?</h2><p class="lead">Pick an accountant, or choose “Anyone available” to see the most times.</p>
     <div class="people"><button class="person any ${S.host === "any" ? "on" : ""}" data-h="any"><span class="ph">★</span><span class="anytxt"><b>Anyone available</b><span class="t">Earliest times</span></span></button>
     ${S.hosts.map((h) => `<button class="person ${S.host === String(h.id) ? "on" : ""}" data-h="${h.id}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`).join("")}</div>`);
   const b = document.getElementById("back"); if (b) b.onclick = () => showServices();
@@ -379,7 +394,7 @@ function renderTime(how = "") {
   const many = S.host === "any" && S.hosts.length > 1;
   const who = S.host !== "any" ? hostById(S.host) : null;
   layout(`${S.mode !== "reschedule" && S.hosts.length > 1 ? `<button class="back" id="back">‹ Choose a different accountant</button>` : S.anyLink && S.mode !== "reschedule" ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
-    <h2>Choose a date &amp; time</h2><p class="lead">${who ? `Open times for ${esc(who.name)}.` : "Open times for our whole team."}${S.mode === "reschedule" && S.hosts.length > 1 ? ` <button class="chip" id="switch">${who ? "See everyone's times" : "Only " + esc(S.booking.host)}</button>` : ""}</p>
+    ${isPaid() ? priceBox() : ""}<h2>Choose a date &amp; time</h2><p class="lead">${who ? `Open times for ${esc(who.name)}.` : "Open times for our whole team."}${S.mode === "reschedule" && S.hosts.length > 1 ? ` <button class="chip" id="switch">${who ? "See everyone's times" : "Only " + esc(S.booking.host)}</button>` : ""}</p>
     ${next.length ? `<div class="avail"><span style="font-size:14px;color:var(--muted)">Next available:</span>${next.map((k) => `<button class="chip ${S.day === k ? "on" : ""}" data-day="${k}">${esc(dayFmt(k, { weekday:"short", month:"short", day:"numeric" }))}</button>`).join("")}</div>` : ""}
     <div class="two"><div>
       <div class="calhead"><button id="prev" ${S.month.getTime() <= thisMonth ? "disabled" : ""} aria-label="Previous month">‹</button><b>${new Intl.DateTimeFormat("en-CA", { month:"long", year:"numeric", timeZone:"UTC" }).format(S.month)}</b><button id="next" aria-label="Next month">›</button></div>
@@ -460,6 +475,7 @@ function showForm(error) {
       <label for="details">What is the appointment for? Anything that would help us prepare <span style="font-weight:400;color:var(--muted)">(briefly, optional)</span></label><textarea id="details" maxlength="2000" placeholder="For example: personal or corporate return, tax year, company name, your question"></textarea>
       <input class="hp" id="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <div class="note">Please don't type your SIN or other ID numbers here. If we need documents, we'll ask you to use our secure <a href="https://upload.mmtax.ca/">Client Portal</a>.</div>
+      ${isPaid() ? `<div class="paytotal"><div>Total to pay by card<br><span>${priceParts(t) ? `${money(priceParts(t).base, t.currency)} + ${money(priceParts(t).tax, t.currency)} HST. ` : ""}Your time is held while you pay.</span></div><b>${money(t.price_cents, t.currency)}</b></div>` : ""}
       <div class="err" id="err">${esc(error || "")}</div>
       <button class="btn" id="go">${S.staff ? "Book appointment" : t.price_cents ? `Continue to payment · ${money(t.price_cents, t.currency)}` : "Confirm appointment"}</button>
     </form>`);
@@ -508,7 +524,7 @@ async function submit(e) {
       if (!EMBED) { location.href = j.payment_url; return; }
       // Card payment can't open inside the website's page: open it in the full window, with a button if the browser holds it back.
       try { window.top.location.href = j.payment_url; } catch {}
-      main.innerHTML = `<div class="panel center"><h2>Secure payment</h2><p class="lead">Your time is held for 30 minutes. Pay by card to confirm it.</p>
+      main.innerHTML = `<div class="panel center"><h2>Secure payment</h2><p class="lead">Your time is held for 30 minutes. Pay ${money(S.type.price_cents, S.type.currency)} by card to confirm it.</p>
         <a class="btn" href="${esc(j.payment_url)}" target="_top">Continue to secure payment</a></div>`;
       return;
     }
