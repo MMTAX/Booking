@@ -104,6 +104,8 @@
   .note.warn { background:#fdf3d8; border-left-color:#8a5d00; }
   .dayhead { font:500 20px var(--serif); margin-bottom:10px; }
   .tz { color:var(--muted); font-size:12px; margin-top:12px; }
+  .tzbox { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; padding:10px 12px; border-left:2px solid var(--gold); background:var(--sunk); font-size:13.5px; }
+  .tzsub { color:var(--muted); font-size:13px; }
 
   label { display:block; font-weight:500; font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:18px 0 8px; }
   input, textarea { width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r); font:inherit; color:var(--fg); background:#fff; }
@@ -201,7 +203,21 @@ const isPaid = () => !!(S.type && S.type.price_cents > 0 && !S.staff && S.mode !
 const priceBox = (t = S.type) => { const p = priceParts(t);
   return `<div class="fee"><span>${esc(t.name)} fee</span><b>${money(t.price_cents, t.currency)}</b><span>${p ? `(${money(p.base, t.currency)} + HST)` : ""} · paid by card when you book</span></div>`; };
 let TZ = "America/Toronto";
-const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
+// owner, 2026-12-14: clients outside Toronto time (other provinces, other countries) see open times in their own time
+// zone, from their device, with a "Show Toronto time" button. Office bookings (staff) always stay in Toronto time.
+const MY_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } })();
+const offsetOf = (tz, d = new Date()) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone:tz, hourCycle:"h23", year:"numeric", month:"numeric", day:"numeric", hour:"numeric", minute:"numeric" }).formatToParts(d).map((x) => [x.type, x.value])); return Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - Math.floor(d.getTime() / 60000) * 60000; };
+const zoneName = (tz) => { let n = ""; try { n = (new Intl.DateTimeFormat("en-CA", { timeZone:tz, timeZoneName:"long" }).formatToParts(new Date()).find((x) => x.type === "timeZoneName") || {}).value || ""; } catch {}
+  const city = tz.split("/").pop().replace(/_/g, " "); n = n.replace(/ (Standard|Daylight|Summer) Time$/, " Time"); return n && !/^GMT/.test(n) ? `${n} (${city})` : city; };
+const otherZone = () => { try { return !S.staff && !!MY_TZ && offsetOf(MY_TZ) !== offsetOf(TZ); } catch { return false; } };
+const VTZ = () => (otherZone() && S.mine !== false) ? MY_TZ : TZ;
+const fmt = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:VTZ(), ...o }).format(new Date(iso));
+const fmtT = (iso, o) => new Intl.DateTimeFormat("en-CA", { timeZone:TZ, ...o }).format(new Date(iso));
+/** A whole date and time in the shown zone; when that is the client's own zone, Toronto time follows in brackets. */
+const whenText = (iso) => VTZ() !== TZ ? `${fmt(iso, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" })} your time (${fmtT(iso, { weekday:"short", hour:"numeric", minute:"2-digit" })} Toronto time)`
+  : fmt(iso, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit", timeZoneName:"short" });
+/** After booking: the server's Toronto time, plus the client's own time when it differs. */
+const yourTime = (iso) => iso && otherZone() ? ` (${new Intl.DateTimeFormat("en-CA", { timeZone:MY_TZ, weekday:"short", hour:"numeric", minute:"2-digit" }).format(new Date(iso))} your time)` : "";
 const dayFmt = (k, o) => new Intl.DateTimeFormat("en-CA", { timeZone:"UTC", ...o }).format(new Date(k + "T12:00:00Z"));
 const ICON = { doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>', cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
   pin:'<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', card:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>' };
@@ -220,7 +236,11 @@ const S = { step:"service", mode:"book", types:[], type:null, params:{}, hosts:[
   month:null, slots:{}, loaded:new Set(), day:null, time:null, shownAt:0, fromList:false, anyLink:false, linkT:"", choices:[] };
 const hostById = (id) => S.hosts.find((h) => h.id === +id);
 const photo = (h, cls = "") => h && h.photo ? `<img class="ph ${cls}" src="${esc(h.photo)}" alt="">` : `<span class="ph ${cls}">${esc(initials(h ? h.name : "?"))}</span>`;
-const slotList = (day) => S.slots[day] || [];
+// open times come grouped by Toronto day; in the client's zone a time can fall on another day, so group them again
+const viewSlots = () => { if (VTZ() === TZ) return S.slots; const out = {}, d = new Intl.DateTimeFormat("en-CA", { timeZone:VTZ() });
+  for (const list of Object.values(S.slots)) for (const e of list) { const k = d.format(new Date(e[0])); (out[k] = out[k] || []).push(e); }
+  for (const k in out) out[k].sort((a, b) => a[0] < b[0] ? -1 : 1); return out; };
+const slotList = (day) => viewSlots()[day] || [];
 
 function setHero(title, sub) { document.getElementById("heroTitle").textContent = title; document.getElementById("heroSub").textContent = sub; }
 function steps(active) {
@@ -242,7 +262,7 @@ function summary() {
     <div><dt>Service</dt><dd>${t ? `${esc(t.name)}<br><span style="font-weight:400;color:var(--muted)">${t.duration_min} minutes</span>` : e("Choose a service")}</dd></div>
     ${isPaid() ? `<div><dt>Price</dt><dd>${money(t.price_cents, t.currency)} <span style="font-weight:400;font-size:13px">incl. HST</span><br><span style="font-weight:400;font-size:13px">paid by card when you book</span></dd></div>` : ""}
     <div><dt>Accountant</dt><dd>${who ? `<span class="who">${photo(who, "sm")}<span>${esc(who.name)}${who.title ? `<br><span style="font-weight:400;color:var(--muted);font-size:13px">${esc(who.title)}</span>` : ""}</span></span>` : t ? "Anyone available" : e("—")}</dd></div>
-    <div><dt>Date &amp; time</dt><dd>${S.time ? `${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric" }))}<br>${esc(fmt(S.time, { hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}` : e("Choose a time")}</dd></div>
+    <div><dt>Date &amp; time</dt><dd>${S.time ? `${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric" }))}<br>${VTZ() !== TZ ? `${esc(fmt(S.time, { hour:"numeric", minute:"2-digit" }))} your time<br><span class="tzsub">${esc(fmtT(S.time, { weekday:"short", hour:"numeric", minute:"2-digit" }))} Toronto time</span>` : esc(fmt(S.time, { hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}` : e("Choose a time")}</dd></div>
   </dl>${S.params.t ? `<div class="note">${S.staff ? "Office booking for the client: no card payment." : "Private one-time link: it works for one booking."}</div>` : ""}</div>`;
 }
 function fail(msg) {
@@ -375,16 +395,17 @@ async function showTime() {
 // how = "day": a day was tapped; "month": the month changed. Both keep the page where it is (the review, 2026-12-10: on
 // phones, tapping a day jumped back to the top and the times were far below, so it looked like nothing happened).
 function renderTime(how = "") {
+  if (S.day && !slotList(S.day).length) S.day = Object.keys(viewSlots()).filter((k) => k.startsWith(monthKey())).sort()[0] || null;
   const y = S.month.getUTCFullYear(), m = S.month.getUTCMonth();
   const firstDow = new Date(Date.UTC(y, m, 1)).getUTCDay(), days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const now = new Date(), thisMonth = Date.UTC(now.getFullYear(), now.getMonth(), 1);
-  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone:TZ }).format(now);
+  const todayKey = new Intl.DateTimeFormat("en-CA", { timeZone:VTZ() }).format(now);
   let cells = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d) => `<div class="dow">${d}</div>`).join("") + "<div></div>".repeat(firstDow);
   for (let d = 1; d <= days; d++) {
     const k = `${monthKey()}-${String(d).padStart(2, "0")}`, av = slotList(k).length;
     cells += `<button ${av ? `class="av${S.day === k ? " sel" : ""}${k === todayKey ? " today" : ""}" data-day="${k}"` : `disabled class="${k === todayKey ? "today" : ""}"`} aria-label="${dayFmt(k, { weekday:"long", month:"long", day:"numeric" })}${av ? ", " + av + " times" : ", no times"}">${d}</button>`;
   }
-  const next = Object.keys(S.slots).filter((k) => k >= todayKey).sort().slice(0, 4);
+  const next = Object.keys(viewSlots()).filter((k) => k >= todayKey).sort().slice(0, 4);
   const times = S.day ? slotList(S.day) : [];
   const many = S.host === "any" && S.hosts.length > 1;
   const who = S.host !== "any" ? hostById(S.host) : null;
@@ -394,12 +415,12 @@ function renderTime(how = "") {
     <div class="two"><div>
       <div class="calhead"><button id="prev" ${S.month.getTime() <= thisMonth ? "disabled" : ""} aria-label="Previous month">‹</button><b>${new Intl.DateTimeFormat("en-CA", { month:"long", year:"numeric", timeZone:"UTC" }).format(S.month)}</b><button id="next" aria-label="Next month">›</button></div>
       <div class="cal">${cells}</div>
-      <p class="tz">Times are in Eastern Time (Toronto).</p>
+      ${otherZone() ? `<div class="tzbox"><span>${S.mine !== false ? `Times are shown in <b>your time zone: ${esc(zoneName(MY_TZ))}</b>.` : `Times are shown in <b>Toronto time (Eastern)</b>, our office time.`}</span><button class="chip" id="tzsw">${S.mine !== false ? "Show Toronto time" : "Show my time"}</button></div>` : `<p class="tz">Times are in Eastern Time (Toronto).</p>`}
     </div><div>
       ${S.day ? `<div class="dayhead">${esc(dayFmt(S.day, { weekday:"long", month:"long", day:"numeric" }))}</div>
         <div class="times">${times.map(([t, ids, busy]) => { const free = slotFree(ids); const show = free ? ids : (busy || []);
           return `<button data-time="${t}" class="${free ? "" : "busy"}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${free ? "" : `<span class="busytag">Busy</span>`}${many ? `<span class="names">${esc(show.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`; }).join("") || `<p class="lead">No times this day.</p>`}</div>`
-      : Object.keys(S.slots).length ? `<p class="lead">Pick a green day to see times.</p>` : noTimes()}
+      : Object.keys(viewSlots()).length ? `<p class="lead">Pick a green day to see times.</p>` : noTimes()}
     </div></div>`, true, !!how);
   if (how === "day") { const dh = main.querySelector(".dayhead"); if (dh && dh.getBoundingClientRect().top > window.innerHeight * 0.55) dh.scrollIntoView({ behavior:"smooth", block:"start" }); }
   const back = document.getElementById("back");
@@ -425,13 +446,15 @@ function renderTime(how = "") {
     if (ids.length > 1) return showWho(ids);
     S.pickHost = String(ids[0]); S.mode === "reschedule" ? showMove() : showForm();
   });
+  const tzsw = document.getElementById("tzsw");
+  if (tzsw) tzsw.onclick = () => { S.mine = S.mine === false; S.time = null; renderTime("month"); };
   document.getElementById("prev").onclick = () => changeMonth(-1);
   document.getElementById("next").onclick = () => changeMonth(1);
 }
 async function changeMonth(n) {
   S.month = new Date(Date.UTC(S.month.getUTCFullYear(), S.month.getUTCMonth() + n, 1)); S.day = null;
   try { await loadMonth(); } catch (e) { alert(e.message); }
-  const first = Object.keys(S.slots).filter((k) => k.startsWith(monthKey())).sort()[0];
+  const first = Object.keys(viewSlots()).filter((k) => k.startsWith(monthKey())).sort()[0];
   if (first) S.day = first;
   renderTime("month");
 }
@@ -446,7 +469,7 @@ function slotFree(ids) { return S.host !== "any" ? ids.includes(+S.host) : ids.l
 function showWho(ids) {
   S.step = "who"; steps("who");
   layout(`<button class="back" id="back">‹ Choose a different time</button>
-    <h2>Who would you like to meet with?</h2><p class="lead">These accountants are ${S.override ? "busy" : "free"} on ${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }))}.</p>
+    <h2>Who would you like to meet with?</h2><p class="lead">These accountants are ${S.override ? "busy" : "free"} on ${esc(whenText(S.time))}.</p>
     <div class="people"><button class="person any" data-p="any"><span class="ph">★</span><b>No preference</b><span class="t">Whoever is free</span></button>
     ${ids.map((i) => { const h = hostById(i); return `<button class="person" data-p="${i}">${photo(h)}<b>${esc(h.name)}</b><span class="t">${esc(h.title || "")}</span></button>`; }).join("")}</div>`);
   document.getElementById("back").onclick = () => { S.time = null; renderTime(); };
@@ -537,7 +560,7 @@ function showMove() {
   layout(`<button class="back" id="back">‹ Choose a different time</button>
     <h2>Move your appointment?</h2>
     <p class="lead" style="margin-top:12px">From <b>${esc(S.booking.when)}</b> with ${esc(S.booking.host)}</p>
-    <p style="font-size:18px">To <b>${esc(fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit", timeZoneName:"short" }))}</b>${who ? " with " + esc(who.name) : ""}</p>
+    <p style="font-size:18px">To <b>${esc(whenText(S.time))}</b>${who ? " with " + esc(who.name) : ""}</p>
     <div class="err" id="err"></div><button class="btn" id="go">Yes, move it</button>`);
   document.getElementById("back").onclick = () => { S.time = null; renderTime(); steps("time"); };
   document.getElementById("go").onclick = async (e) => {
@@ -564,7 +587,7 @@ function done(b, title, emailed = true) {
   const h = S.hosts.find((x) => x.name === b.host);
   layout(`<div class="done"><div class="check">✓</div><h2>${esc(title)}</h2>
     <div class="box">${h ? `<div class="who" style="display:flex;gap:12px;align-items:center;margin-bottom:8px">${photo(h, "sm")}<b>${esc(b.host)}</b></div>` : `<div><b>With ${esc(b.host)}</b></div>`}
-      <div class="ir">${ic("doc")}<span>${esc(b.type)} · ${b.duration_min} min</span></div><div class="ir">${ic("cal")}<span>${esc(b.when)}</span></div><div class="ir">${ic("pin")}<span>${esc(b.location)}</span></div>${b.paid ? `<div class="ir">${ic("card")}<span>Paid ${esc(b.paid)}</span></div>` : ""}</div>
+      <div class="ir">${ic("doc")}<span>${esc(b.type)} · ${b.duration_min} min</span></div><div class="ir">${ic("cal")}<span>${esc(b.when + yourTime(b.start))}</span></div><div class="ir">${ic("pin")}<span>${esc(b.location)}</span></div>${b.paid ? `<div class="ir">${ic("card")}<span>Paid ${esc(b.paid)}</span></div>` : ""}</div>
     <p style="color:var(--muted)">${emailed && S.staff ? `Confirmation sent to <b>${esc(b.email)}</b>. It's also on ${esc(b.host)}'s Outlook calendar.` : emailed ? `Confirmation sent to <b>${esc(b.email)}</b>. We'll also remind you the day before.` : `Please save this appointment with the calendar buttons below. Email confirmations aren't switched on yet.`}</p>
     ${calLinks(b)}
     <div class="note" style="text-align:left;max-width:520px;margin:20px auto 0">Have documents for us? Upload them securely through our <a href="https://upload.mmtax.ca/">Client Portal</a>. Please don't send them by email.</div>
