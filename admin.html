@@ -260,6 +260,10 @@ const timeOnly = (d) => fmt(d, { hour:"numeric", minute:"2-digit" });
 // owner FM, 2026-12-13: "only owner can refund" (the booking functions refuse it for staff too)
 const isOwner = () => !!(D.me && D.me.owner);
 const myHost = () => { const e = (D.me && D.me.email) || ""; return e ? D.hosts.find((h) => [h.email, h.calendar_mailbox].some((x) => String(x || "").toLowerCase() === e)) : null; };
+// owner, 2026-12-14: "why the CRM didn't ask me for these 2 booking if they attend or not": they had been answered, but
+// Today didn't show it. Once a meeting has ended, Today shows its answer (and who gave it) instead of "Confirmed".
+const attLabel = (b) => b.attendance === "attended" ? `<span class="pill p-ok" title="Marked by ${esc(b.attendance_by || "staff")}">Attended${b.attendance_follow_up ? " · follow up" : ""}</span> `
+  : b.attendance === "no_show" ? `<span class="pill p-err" title="Marked by ${esc(b.attendance_by || "staff")}">Not attended</span> ` : `<span class="pill p-warn" title="Mark it in the CRM Dashboard or under Bookings">Not marked</span> `;
 function todayView() {
   const now = Date.now(), today = dayKeyTZ(now), tomorrow = dayKeyTZ(now + 86400000);
   const live = D.bookings.filter((b) => b.status === "booked");
@@ -272,7 +276,7 @@ function todayView() {
   const waiting = D.links.filter((l) => !l.used_at && !l.revoked_at && !(l.expires_at && new Date(l.expires_at) < now)).length + D.batches.reduce((s, b) => s + (b.total - b.used - b.revoked), 0);
   const item = (b) => { const h = D.hosts.find((x) => x.id === b.host_id); return `<div class="it"><span class="tm">${esc(timeOnly(b.start_at))}</span>
     <span><b>${esc(b.name)}</b><br><span class="small muted">${esc(b.type_name)} · ${LOC[b.location] || ""}${b.teams_url ? ` · <a href="${esc(b.teams_url)}" target="_blank">join</a>` : ""}${b.has_zoom ? ` · <a href="#" data-zstart="${b.id}" title="Opens the meeting in Zoom as the host">Start as host</a>` : ""}</span></span>
-    <span class="who small">${b.client_confirmed_at ? `<span class="pill p-ok" title="Confirmed${b.client_confirmed_by === "text" ? " by text" : " by " + esc(b.client_confirmed_by || "")}">✓ Confirmed</span> ` : b.confirm_asked_at ? `<span class="pill p-warn">Not confirmed</span> ` : ""}${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
+    <span class="who small">${new Date(b.end_at) < Date.now() ? attLabel(b) : b.client_confirmed_at ? `<span class="pill p-ok" title="Confirmed${b.client_confirmed_by === "text" ? " by text" : " by " + esc(b.client_confirmed_by || "")}">✓ Confirmed</span> ` : b.confirm_asked_at ? `<span class="pill p-warn">Not confirmed</span> ` : !b.sms_ok ? `<span class="pill p-off" title="This booking gets email reminders only (booked before Dec 10 without ticking &quot;Text me&quot;), so the client was never asked to reply C">Email reminders only</span> ` : ""}${avatar(h)}${esc((h?.name || "").split(" ")[0])}</span></div>`; };
   // owner, 2026-12-08: "Text "C" to confirm, then in the booking page dashboard add report for who still not confirmed. so in
   // this case we can contact them to make sure they will attend." Everyone's, so the office can call them.
   const unconf = live.filter((b) => b.confirm_asked_at && !b.client_confirmed_at && new Date(b.start_at) > now).sort((a, b) => a.start_at < b.start_at ? -1 : 1);
