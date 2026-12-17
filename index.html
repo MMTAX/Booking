@@ -181,6 +181,8 @@
 {
 // ===== Settings =====
 const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-public";
+// owner, 2026-12-17: each person's meeting options (e.g. Najwa doesn't do Zoom), set on Team in the booking admin
+const PLACES_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-host-places";
 // =====================
 
 const main = document.getElementById("main");
@@ -344,6 +346,7 @@ async function start(params) {
   if (j.choose) { S.anyLink = true; S.linkT = params.t; S.choices = j.services; S.prefill = j.prefill; S.staff = !!j.staff; return showServices(); }
   S.staff = !!j.staff; S.override = false;
   S.type = j.type; S.texts = !!j.texts; S.office = j.office_address; TZ = j.timezone; S.prefill = j.prefill; S.hosts = j.hosts || [];
+  await addSkips(params);
   if (params.c) {
     S.mode = "reschedule"; S.booking = j.booking;
     if (j.booking.status !== "booked") return fail("This appointment is cancelled, so it can't be moved. You can book a new time instead.");
@@ -379,6 +382,9 @@ async function loadMonth() {
   const y = S.month.getUTCFullYear(), m = S.month.getUTCMonth();
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const j = await api({ a:"slots", ...S.params, host:S.host, from:`${key}-01`, days });
+  // moving a booking: only times when someone who does its kind of meeting is free (owner, 2026-12-17)
+  if (S.place) for (const d of Object.keys(j.slots || {})) j.slots[d] = j.slots[d].map(([t, f, b]) => [t, f.filter((i) => hostById(i)), (b || []).filter((i) => hostById(i))])
+    .filter(([, f, b]) => f.length || (S.staff && b.length));
   Object.assign(S.slots, j.slots); S.loaded.add(key);
 }
 async function showTime() {
@@ -474,6 +480,30 @@ function placesFor(t) {
   const ok = t.locations.filter((l) => list.some((h) => !(h.skip || []).includes(l)));
   return ok.length ? ok : t.locations;
 }
+/** Which meeting options each person doesn't do; when moving a booking, only people who do its kind of meeting stay.
+ *  The page still works if this can't be read (everyone shows, as before). */
+async function addSkips(params) {
+  S.place = "";
+  try {
+    const r = await fetch(PLACES_API + "?" + new URLSearchParams({ a:"skips", ...(params.c ? { c:params.c } : {}) }));
+    const j = await r.json();
+    for (const h of S.hosts) h.skip = (j.skips || {})[h.id] || [];
+    if (params.c && j.place) {
+      S.place = j.place;
+      const ok = S.hosts.filter((h) => !h.skip.includes(j.place));
+      if (ok.length) S.hosts = ok;
+    }
+  } catch { /* keep everyone */ }
+}
+/** "No preference": the person who gets the meeting must do this kind of meeting. Returns the host to send, or null
+ *  when everyone free at that time doesn't do it. */
+function hostFor(place) {
+  if (S.pickHost !== "any") return S.pickHost;
+  const ids = (S.freeIds || []).filter((i) => hostById(i));
+  if (!ids.some((i) => (hostById(i).skip || []).includes(place))) return "any";
+  const ok = ids.find((i) => !(hostById(i).skip || []).includes(place));
+  return ok ? String(ok) : null;
+}
 /** A time is free when the chosen accountant (or, for "Anyone", someone) is free then. */
 function slotFree(ids) { return S.host !== "any" ? ids.includes(+S.host) : ids.length > 0; }
 function showWho(ids) {
@@ -529,7 +559,9 @@ async function submit(e) {
   e.preventDefault();
   const v = (id) => document.getElementById(id).value.trim();
   const err = document.getElementById("err"), btn = document.getElementById("go");
-  const body = { a:"book", ...S.params, start:S.time, host:S.pickHost, name:v("name"), email:v("email"), phone:v("phone"), details:v("details"), website:v("website"),
+  const place = (document.querySelector("[name=loc]:checked") || {}).value, sendHost = hostFor(place);
+  if (!sendHost) return err.textContent = "At this time, no one who does this kind of meeting is free. Please choose another option, or pick another time.";
+  const body = { a:"book", ...S.params, start:S.time, host:sendHost, name:v("name"), email:v("email"), phone:v("phone"), details:v("details"), website:v("website"),
     location:document.querySelector("[name=loc]:checked").value, sms_ok:false, ft:Date.now() - S.shownAt };
   if (body.name.length < 2) return err.textContent = "Please enter your full name.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email)) return err.textContent = "Please enter a valid email address.";
@@ -575,7 +607,7 @@ function showMove() {
   document.getElementById("back").onclick = () => { S.time = null; renderTime(); steps("time"); };
   document.getElementById("go").onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = "Moving…";
-    try { const j = await api({}, { a:"reschedule", c:S.params.c, start:S.time, host:S.pickHost }); done(j.booking, "Your appointment is moved", j.emailed !== false); }
+    try { const j = await api({}, { a:"reschedule", c:S.params.c, start:S.time, host:(S.place && hostFor(S.place)) || S.pickHost }); done(j.booking, "Your appointment is moved", j.emailed !== false); }
     catch (ex) {
       if (/just taken/.test(ex.message)) { alert(ex.message); S.loaded.clear(); S.slots = {}; return showTime(); }
       e.target.disabled = false; e.target.textContent = "Yes, move it"; document.getElementById("err").textContent = ex.message;
