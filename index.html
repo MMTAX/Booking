@@ -410,7 +410,7 @@ function renderTime(how = "") {
   const many = S.host === "any" && S.hosts.length > 1;
   const who = S.host !== "any" ? hostById(S.host) : null;
   layout(`${S.mode !== "reschedule" && S.hosts.length > 1 ? `<button class="back" id="back">‹ Choose a different accountant</button>` : S.anyLink && S.mode !== "reschedule" ? `<button class="back" id="back">‹ What can we help you with?</button>` : ""}
-    ${isPaid() && !S.sawHosts ? priceBox() : ""}<h2>Choose a date &amp; time</h2><p class="lead">${who ? `Open times for ${esc(who.name)}.` : "Open times for our whole team."}${S.mode === "reschedule" && S.hosts.length > 1 ? ` <button class="chip" id="switch">${who ? "See everyone's times" : "Only " + esc(S.booking.host)}</button>` : ""}</p>
+    ${isPaid() && !S.sawHosts ? priceBox() : ""}<h2>Choose a date &amp; time</h2><p class="lead">${who ? `Open times for ${esc(who.name)}.` : "Open times for our whole team."}${S.mode === "reschedule" && S.hosts.length > 1 && hostById(S.booking.host_id) ? ` <button class="chip" id="switch">${who ? "See everyone's times" : "Only " + esc(S.booking.host)}</button>` : ""}</p>
     ${next.length ? `<div class="avail"><span style="font-size:14px;color:var(--muted)">Next available:</span>${next.map((k) => `<button class="chip ${S.day === k ? "on" : ""}" data-day="${k}">${esc(dayFmt(k, { weekday:"short", month:"short", day:"numeric" }))}</button>`).join("")}</div>` : ""}
     <div class="two"><div>
       <div class="calhead"><button id="prev" ${S.month.getTime() <= thisMonth ? "disabled" : ""} aria-label="Previous month">‹</button><b>${new Intl.DateTimeFormat("en-CA", { month:"long", year:"numeric", timeZone:"UTC" }).format(S.month)}</b><button id="next" aria-label="Next month">›</button></div>
@@ -442,6 +442,7 @@ function renderTime(how = "") {
       if (!confirm(`${names} ${busy.length > 1 ? "each have" : "already has"} another appointment at ${fmt(S.time, { weekday:"long", month:"long", day:"numeric", hour:"numeric", minute:"2-digit" }).replace(/\.$/, "")}.\n\nBook anyway?`)) { S.time = null; return; }
       S.override = true; ids = busy;
     }
+    S.freeIds = ids;
     if (S.host !== "any") { S.pickHost = S.host; return S.mode === "reschedule" ? showMove() : showForm(); }
     if (ids.length > 1) return showWho(ids);
     S.pickHost = String(ids[0]); S.mode === "reschedule" ? showMove() : showForm();
@@ -464,6 +465,15 @@ function noTimes() {
   const one = S.host !== "any" && S.hosts.length > 1 && S.mode !== "reschedule";
   return `<p class="lead">No open times this month.</p><p class="lead" style="margin-top:8px">Try the next month (›)${one ? ", or see every accountant's times" : ""}. If nothing fits, call us at <a href="tel:+12899992329">(289) 999-2329</a> and we'll find a time.</p>${one ? `<button class="chip" id="anyone" style="margin-top:8px">See Anyone available</button>` : ""}`;
 }
+/** Meeting options for the chosen accountant (owner, 2026-12-17: a person can turn some off on Team). With
+ *  "No preference", an option shows when at least one of the people free at that time does it. */
+function placesFor(t) {
+  const people = S.pickHost !== "any" ? [hostById(S.pickHost)] : (S.freeIds || []).map(hostById);
+  const list = people.filter(Boolean);
+  if (!list.length) return t.locations;
+  const ok = t.locations.filter((l) => list.some((h) => !(h.skip || []).includes(l)));
+  return ok.length ? ok : t.locations;
+}
 /** A time is free when the chosen accountant (or, for "Anyone", someone) is free then. */
 function slotFree(ids) { return S.host !== "any" ? ids.includes(+S.host) : ids.length > 0; }
 function showWho(ids) {
@@ -480,7 +490,7 @@ function showWho(ids) {
 function showForm(error) {
   S.step = "form"; steps("form");
   const t = S.type;
-  const locs = t.locations.map((l, i) => `<label><input type="radio" name="loc" value="${l}" ${i === 0 ? "checked" : ""}><span><b>${LOC[l][0]}</b><br><span style="color:var(--muted);font-size:14px">${esc(l === "office" ? S.office : LOC[l][1])}</span></span></label>`).join("");
+  const locs = placesFor(t).map((l, i) => `<label><input type="radio" name="loc" value="${l}" ${i === 0 ? "checked" : ""}><span><b>${LOC[l][0]}</b><br><span style="color:var(--muted);font-size:14px">${esc(l === "office" ? S.office : LOC[l][1])}</span></span></label>`).join("");
   layout(`<button class="back" id="back">‹ Choose a different time</button>
     <h2>${S.staff ? "Client's details" : "Your details"}</h2><p class="lead">${S.staff ? "The confirmation goes to the client at this email." : "We'll send your confirmation to this email."}</p>
     ${S.override ? `<div class="note warn" style="margin:0 0 6px">This time is booked over another appointment.</div>` : ""}
