@@ -109,16 +109,41 @@
   .chkline { display:flex; gap:8px; align-items:center; margin:8px 0; font-weight:500; text-transform:none; letter-spacing:0; font-size:14px; }
   .ev { cursor:pointer; }
   /* calendar */
-  .wk { display:grid; grid-template-columns:48px repeat(var(--days),minmax(0,1fr)); border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--surface); }
-  .wk .hd { padding:8px 6px; text-align:center; border-bottom:1px solid var(--line); border-left:1px solid var(--line); font-size:11.5px; color:var(--muted); }
-  .wk .hd b { display:block; font-size:16px; color:var(--fg); font-weight:600; }
-  .wk .hd.today { background:var(--accent-soft); } .wk .hd.today b { color:var(--accent); }
-  .wk .hours div { height:48px; font-size:10.5px; color:var(--muted); text-align:right; padding-right:6px; transform:translateY(-7px); }
-  .wk .col { position:relative; border-left:1px solid var(--line); background:repeating-linear-gradient(to bottom, transparent 0 47px, var(--line) 47px 48px); }
-  .ev { position:absolute; left:3px; right:3px; padding:3px 6px; font-size:11.5px; line-height:1.25; color:#fff; overflow:hidden; border-radius:6px; }
-  .ev b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
-  .ev.short { white-space:nowrap; text-overflow:ellipsis; } .ev.short b { display:inline; }
-  .ev.ol { background:var(--sunk); color:var(--fg); border:1px dashed var(--muted); border-left-width:4px; border-left-style:solid; }
+  /* calendar (owner, 2026-12-18: like Outlook: light blocks with the person's colour on the left, side by side) */
+  .wk { display:grid; grid-template-columns:56px repeat(7,minmax(0,1fr)); background:var(--surface); }
+  .wk.top { position:sticky; top:0; z-index:6; border-bottom:1px solid var(--line); }
+  .wk .corner { border-bottom:1px solid var(--line); }
+  .wk .hd { padding:8px 10px; border-bottom:1px solid var(--line); border-left:1px solid var(--line); font-size:12px; color:var(--muted); }
+  .wk .hd b { display:block; font-size:20px; color:var(--fg); font-weight:500; line-height:1.2; margin-top:2px; }
+  .wk .hd.today { background:var(--c1-bg); box-shadow:inset 0 3px 0 var(--c1); color:var(--c1); font-weight:700; } .wk .hd.today b { color:var(--c1); font-weight:700; }
+  .wk .adl { font-size:10.5px; color:var(--muted); text-align:right; padding:6px 8px 0 0; }
+  .wk .ad { border-left:1px solid var(--line); padding:4px; display:flex; flex-direction:column; gap:3px; min-height:30px; }
+  .cal-ad { font-size:11.5px; font-weight:600; border-radius:3px; padding:3px 7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:color-mix(in srgb, var(--hc) 22%, var(--surface)); border-left:4px solid var(--hc); }
+  .cal-ad.office { background:var(--warn-bg); color:var(--warn); border-left-color:var(--warn); }
+  .cal-ad.ol { font-weight:500; color:var(--muted); background:var(--sunk); }
+  .wkscroll { overflow-y:auto; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+  .wk .hours div { font-size:11px; color:var(--muted); text-align:right; padding-right:8px; transform:translateY(-7px); }
+  .wk .col { position:relative; border-left:1px solid var(--line);
+    background-image:linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size:100% var(--px); }
+  .wk .col::before { content:""; position:absolute; inset:0; pointer-events:none; background-image:repeating-linear-gradient(to right, var(--line) 0 3px, transparent 3px 6px);
+    -webkit-mask:repeating-linear-gradient(to bottom, transparent 0 calc(var(--px) / 2), #000 calc(var(--px) / 2) calc(var(--px) / 2 + 1px), transparent calc(var(--px) / 2 + 1px) var(--px));
+    mask:repeating-linear-gradient(to bottom, transparent 0 calc(var(--px) / 2), #000 calc(var(--px) / 2) calc(var(--px) / 2 + 1px), transparent calc(var(--px) / 2 + 1px) var(--px)); }
+  .wk .col.today { background-color:color-mix(in srgb, var(--c1-bg) 45%, transparent); }
+  .wk .col.wkend { background-color:var(--sunk); }
+  .wk .col.closed { background-color:color-mix(in srgb, var(--warn-bg) 50%, var(--surface)); }
+  .nowline { position:absolute; left:0; right:0; height:2px; background:#d1351b; z-index:4; pointer-events:none; }
+  .nowline::before { content:""; position:absolute; left:-5px; top:-4px; width:10px; height:10px; border-radius:50%; background:#d1351b; }
+  .ev { position:absolute; padding:2px 6px 2px 8px; font-size:11.5px; line-height:1.2; color:var(--fg); overflow:hidden; border-radius:3px;
+    background:color-mix(in srgb, var(--hc) 16%, var(--surface)); border-left:4px solid var(--hc); box-shadow:0 0 0 1px var(--surface); }
+  .ev:hover { background:color-mix(in srgb, var(--hc) 26%, var(--surface)); }
+  .ev b, .ev span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ev b { font-weight:600; } .ev span { color:var(--muted); font-size:11px; }
+  .ev.one { display:flex; align-items:center; padding-top:0; padding-bottom:0; }
+  .ev.ol { cursor:default; background:repeating-linear-gradient(135deg, var(--sunk) 0 6px, color-mix(in srgb, var(--line) 70%, var(--sunk)) 6px 8px);
+    border-left-color:color-mix(in srgb, var(--hc) 55%, var(--muted)); } .ev.ol b { font-weight:500; color:var(--muted); }
+  .ev.pend { background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--hc) 10%, var(--surface)) 0 6px, var(--surface) 6px 10px); border:1px dashed var(--hc); border-left:4px solid var(--hc); }
+  .ev.sel { outline:2px solid var(--fg); z-index:3; }
+  .legend .lg-ol { background:repeating-linear-gradient(135deg, #ccc 0 3px, #eee 3px 5px); } .legend .lg-pend { border:1px dashed var(--muted); }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; } .legend span { display:inline-flex; gap:6px; align-items:center; } .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
 
   @media (max-width:900px) {
@@ -321,7 +346,8 @@ function bindToday() {
 }
 
 // ---------- Calendar ----------
-let calStart = null, calHost = "", calSel = 0;
+let calStart = null, calHost = "", calSel = 0, calScroll = null;
+const CAL_PX = 64;   // one hour on the calendar, in pixels
 // owner, 2026-12-09: "can this calender mirror what i have in outlook?"; items added straight in Outlook show as grey blocks
 // with their title (Private ones say "Busy"). Read each time a week is shown.
 let calOl = { key:"", items:[], failed:[], loading:false, error:"" };
@@ -339,49 +365,101 @@ function loadOutlookWeek(days) {
 function weekStart(d) { const k = dayKeyTZ(d); const [y, m, dd] = k.split("-").map(Number); const u = new Date(Date.UTC(y, m - 1, dd)); u.setUTCDate(u.getUTCDate() - ((u.getUTCDay() + 6) % 7)); return u; }
 function calendarView() {
   if (!calStart) calStart = weekStart(Date.now());
-  const week = [...Array(7)].map((_, i) => { const d = new Date(calStart); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
+  // owner, 2026-12-18: "let me see the full week": always Monday to Sunday
+  const days = [...Array(7)].map((_, i) => { const d = new Date(calStart); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
   const list = D.bookings.filter((b) => b.status !== "cancelled" && (!calHost || b.host_id === +calHost));
   const mins = (iso) => { const [h, m] = fmt(iso, { hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).split(":").map(Number); return h * 60 + m; };
-  const ol = calOl.key === week[0] ? calOl.items.filter((o) => !calHost || o.host_id === +calHost) : [];
-  // the review, 2026-12-10 (owner: "go"): Sunday shows when it has something, and the hours stretch to fit early or
-  // evening bookings (8 am to 6 pm at least)
-  const inWeek = list.filter((b) => week.includes(dayKeyTZ(b.start_at)));
-  const days = inWeek.some((b) => dayKeyTZ(b.start_at) === week[6]) || ol.some((o) => !o.all_day && dayKeyTZ(o.start_at) === week[6]) ? week : week.slice(0, 6);
-  const H0 = Math.min(8, ...inWeek.map((b) => Math.floor(mins(b.start_at) / 60)));
-  const H1 = Math.max(18, ...inWeek.map((b) => Math.min(24, Math.ceil((dayKeyTZ(b.end_at) === dayKeyTZ(b.start_at) ? mins(b.end_at) : 1440) / 60))));
-  const PX = 48, today = dayKeyTZ(Date.now());
-  const olAllDay = (k) => ol.filter((o) => o.all_day && o.start_at.slice(0, 10) <= k && k < o.end_at.slice(0, 10))
-    .map((o) => `<div class="ev ol short" style="position:static;margin-top:4px;text-align:left;border-left-color:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)}"><span style="font-weight:600">${esc(o.title)}</span> · ${esc((hostName(o.host_id)).split(" ")[0])}</div>`).join("");
-  // an Outlook item and a booking at the same time share the column side by side, so neither hides the other
-  const meets = (a, b) => a.start_at < b.end_at && b.start_at < a.end_at;
-  const olCol = (k) => ol.filter((o) => !o.all_day && dayKeyTZ(o.start_at) === k).map((o) => {
-    const half = list.some((b) => meets(o, b)) ? "left:50%;" : "";
-    const host = D.hosts.find((x) => x.id === o.host_id), who = (host?.name || "").split(" ")[0];
-    const top = o.all_day ? 0 : Math.max(0, (mins(o.start_at) - H0 * 60) / 60 * PX);
-    const h = o.all_day ? 22 : Math.max(22, Math.min((H1 - H0) * PX - top, (Math.min(mins(o.end_at) || 1440, 1440) - mins(o.start_at)) / 60 * PX - 2));
-    if (!o.all_day && (mins(o.start_at) >= H1 * 60 || dayKeyTZ(o.end_at) === k && mins(o.end_at) <= H0 * 60)) return "";
-    return `<div class="ev ol${h < 40 ? " short" : ""}" style="${half}top:${top}px;height:${h}px;border-left-color:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)} · ${esc(host?.name || "")}"><b>${o.all_day ? "All day" : esc(timeOnly(o.start_at))} ${esc(o.title)}</b>${" · " + esc(who)}</div>`;
-  }).join("");
-  const col = (k) => list.filter((b) => dayKeyTZ(b.start_at) === k).map((b) => {
-    const top = Math.max(0, (mins(b.start_at) - H0 * 60) / 60 * PX), h = Math.max(22, (mins(b.end_at) - mins(b.start_at)) / 60 * PX - 2);
-    const host = D.hosts.find((x) => x.id === b.host_id);
-    const half = ol.some((o) => !o.all_day && meets(o, b)) ? "right:50%;" : "";
-    return `<div class="ev${h < 40 ? " short" : ""}" data-calsel="${b.id}" style="${half}top:${top}px;height:${h}px;${calSel === b.id ? "outline:3px solid var(--fg);" : ""}background:${hostColor(b.host_id)}${b.status === "pending_payment" ? ";opacity:.55" : ""}" title="${esc(b.name)} · ${esc(b.type_name)} · ${esc(host?.name || "")}"><b>${esc(timeOnly(b.start_at))} ${esc(b.name)}</b>${h < 40 ? " · " + esc((host?.name || "").split(" ")[0]) : esc(b.type_name) + " · " + esc((host?.name || "").split(" ")[0])}</div>`;
-  }).join("");
+  const ol = calOl.key === days[0] ? calOl.items.filter((o) => !calHost || o.host_id === +calHost) : [];
+  // owner, 2026-12-18: "make the view for 12 hours 8:00 AM to 8:00 PM and after that we can scroll": the grid is the
+  // whole day; the box shows 8 am to 8 pm and scrolls for the rest
+  const PX = CAL_PX, today = dayKeyTZ(Date.now()), first = (s) => (s || "").split(" ")[0];
+  const hm = (t) => { const [h, m] = String(t).split(":").map(Number); return `${(h + 11) % 12 + 1}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`; };
+  // owner, 2026-12-18: "can we add in the calendar as well, the vacation for the employees": days off (Team → person)
+  // and office closed days (Office & holidays) show in an All day row, with Outlook's all-day items
+  const allDay = (k) => {
+    const office = D.overrides.filter((o) => o.day === k).map((o) => `<div class="cal-ad office" title="${esc(o.note || "")}">🏢 ${o.intervals.length ? "Office hours " + o.intervals.map((r) => r.map(hm).join("–")).join(", ") : "Office closed"}${o.note ? " · " + esc(o.note) : ""}</div>`);
+    const off = (D.host_overrides || []).filter((o) => o.day === k && (!calHost || o.host_id === +calHost)).map((o) => {
+      const what = o.intervals.length ? "Only " + o.intervals.map((r) => r.map(hm).join("–")).join(", ") : (o.note || "Day off");
+      return `<div class="cal-ad" style="--hc:${hostColor(o.host_id)}" title="${esc(hostName(o.host_id))} · ${esc(what)}${o.intervals.length && o.note ? " · " + esc(o.note) : ""}">🌴 ${esc(first(hostName(o.host_id)))} · ${esc(what)}</div>`;
+    });
+    const olAll = ol.filter((o) => o.all_day && o.start_at.slice(0, 10) <= k && k < o.end_at.slice(0, 10))
+      .map((o) => `<div class="cal-ad ol" style="--hc:${hostColor(o.host_id)}" title="Outlook · ${esc(o.title)} · ${esc(hostName(o.host_id))}">${esc(o.title)} · ${esc(first(hostName(o.host_id)))}</div>`);
+    return [...office, ...off, ...olAll].join("");
+  };
+  // owner, 2026-12-18 (Outlook picture): meetings at the same time sit side by side, like Outlook, so none hides another.
+  // Overlapping items form a group; each gets the first free lane, and stretches right while the next lanes are free.
+  const col = (k) => {
+    const items = [];
+    for (const b of list) if (dayKeyTZ(b.start_at) === k) {
+      const s = mins(b.start_at), e = dayKeyTZ(b.end_at) === k ? mins(b.end_at) : 1440;
+      items.push({ s, e:Math.max(e, s + 15), b });
+    }
+    for (const o of ol) if (!o.all_day && (dayKeyTZ(o.start_at) === k || (dayKeyTZ(o.start_at) < k && dayKeyTZ(o.end_at) >= k))) {
+      const s = dayKeyTZ(o.start_at) === k ? mins(o.start_at) : 0, e = dayKeyTZ(o.end_at) === k ? mins(o.end_at) : 1440;
+      if (e > s) items.push({ s, e:Math.max(e, s + 15), o });
+    }
+    items.sort((a, b) => a.s - b.s || b.e - a.e);
+    let group = [], end = -1;
+    const place = () => {
+      const lanes = [];
+      for (const x of group) { let i = lanes.findIndex((e) => e <= x.s); if (i < 0) { i = lanes.length; lanes.push(0); } lanes[i] = x.e; x.lane = i; }
+      for (const x of group) { x.n = lanes.length; x.span = 1; for (let j = x.lane + 1; j < x.n && !group.some((y) => y.lane === j && y.s < x.e && x.s < y.e); j++) x.span++; }
+      group = [];
+    };
+    const all = [];
+    for (const x of items) { if (x.s >= end && group.length) place(); group.push(x); all.push(x); end = Math.max(end, x.e); }
+    place();
+    return all.map((x) => {
+      const top = x.s / 60 * PX, h = Math.max(18, (x.e - x.s) / 60 * PX - 2), one = h < 30;
+      const pos = `top:${top}px;height:${h}px;left:calc(${x.lane / x.n * 100}% + 2px);width:calc(${x.span / x.n * 100}% - 4px)`;
+      if (x.o) {
+        const o = x.o, who = hostName(o.host_id);
+        return `<div class="ev ol${one ? " one" : ""}" style="${pos};--hc:${hostColor(o.host_id)}" title="Outlook · ${esc(timeOnly(o.start_at))} ${esc(o.title)} · ${esc(who)}"><b>${esc(o.title)}</b>${one ? "" : `<span>Outlook · ${esc(first(who))}</span>`}</div>`;
+      }
+      const b = x.b, who = hostName(b.host_id);
+      return `<div class="ev${one ? " one" : ""}${b.status === "pending_payment" ? " pend" : ""}${calSel === b.id ? " sel" : ""}" data-calsel="${b.id}" style="${pos};--hc:${hostColor(b.host_id)}" title="${esc(timeOnly(b.start_at))}–${esc(timeOnly(b.end_at))} · ${esc(b.name)} · ${esc(b.type_name)} · ${esc(who)}${b.status === "pending_payment" ? " · waiting for payment" : ""}"><b>${esc(b.name)}</b>${one ? "" : `<span>${esc(b.type_name)} · ${esc(first(who))}</span>`}</div>`;
+    }).join("");
+  };
+  const nowM = mins(new Date().toISOString());
   const olNote = calOl.key !== days[0] || (calOl.loading && !calOl.at) ? "Reading Outlook…" : calOl.error ? "Couldn't read Outlook: " + calOl.error
     : calOl.failed.length ? "Couldn't read Outlook for " + calOl.failed.map((id) => hostName(id)).join(", ") + "." : "";
   const label = new Intl.DateTimeFormat("en-CA", { month:"long", day:"numeric", timeZone:"UTC" });
+  const wd = new Intl.DateTimeFormat("en-CA", { weekday:"long", timeZone:"UTC" });
+  const closed = (k) => D.overrides.some((o) => o.day === k && !o.intervals.length);
+  const cls = (k, i) => `${k === today ? " today" : ""}${i >= 5 ? " wkend" : ""}${closed(k) ? " closed" : ""}`;
   return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:14px">
       <div class="row"><button class="btn sec sm" id="cprev">‹ Previous</button><button class="btn sec sm" id="ctoday">This week</button><button class="btn sec sm" id="cnext">Next ›</button>
-      <b style="font-size:15px;margin-left:8px">${label.format(new Date(days[0] + "T12:00:00Z"))} – ${label.format(new Date(days[days.length - 1] + "T12:00:00Z"))}</b></div>
-      <select id="chost"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id) === calHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
-    <div class="legend" style="margin-bottom:10px">${D.hosts.filter((h) => h.active).map((h) => `<span><i style="background:${hostColor(h.id)}"></i>${esc(h.name)}</span>`).join("")}</div>
-    <div class="wk" style="--days:${days.length}"><div style="border-bottom:1px solid var(--line)"></div>
-      ${days.map((k) => `<div class="hd ${k === today ? "today" : ""}">${new Intl.DateTimeFormat("en-CA", { weekday:"short", timeZone:"UTC" }).format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b>${olAllDay(k)}</div>`).join("")}
-      <div class="hours">${[...Array(H1 - H0)].map((_, i) => `<div>${((H0 + i + 11) % 12) + 1}${H0 + i < 12 ? "am" : "pm"}</div>`).join("")}</div>
-      ${days.map((k) => `<div class="col" style="height:${(H1 - H0) * PX}px">${olCol(k)}${col(k)}</div>`).join("")}</div>
+      <b style="font-size:15px;margin-left:8px">${label.format(new Date(days[0] + "T12:00:00Z"))} – ${label.format(new Date(days[6] + "T12:00:00Z"))}</b></div>
+      <div class="row"><button class="btn sm" id="caddoff">🌴 Add day off / vacation</button>
+      <select id="chost"><option value="">Everyone</option>${D.hosts.map((h) => `<option value="${h.id}" ${String(h.id) === calHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div></div>
+    <div class="legend" style="margin-bottom:10px">${D.hosts.filter((h) => h.active).map((h) => `<span><i style="background:${hostColor(h.id)}"></i>${esc(h.name)}</span>`).join("")}<span><i class="lg-ol"></i>Outlook</span><span><i class="lg-pend"></i>Waiting for payment</span></div>
+    <div class="wkscroll" id="cscroll" style="height:${12 * PX + 120}px"><div class="wk top" id="ctop"><div class="corner"></div>
+      ${days.map((k, i) => `<div class="hd${cls(k, i)}">${wd.format(new Date(k + "T12:00:00Z"))}<b>${+k.slice(8)}</b></div>`).join("")}
+      <div class="adl">All day</div>${days.map((k) => `<div class="ad">${allDay(k)}</div>`).join("")}</div>
+      <div class="wk">
+      <div class="hours">${[...Array(24)].map((_, i) => `<div style="height:${PX}px">${i ? `${(i + 11) % 12 + 1} ${i < 12 ? "am" : "pm"}` : ""}</div>`).join("")}</div>
+      ${days.map((k, i) => `<div class="col${cls(k, i)}" style="height:${24 * PX}px;--px:${PX}px">${col(k)}${k === today ? `<div class="nowline" style="top:${nowM / 60 * PX}px"></div>` : ""}</div>`).join("")}</div></div>
     ${calDetails()}
-    <p class="small muted" style="margin-top:10px">Monday to Saturday (Sunday too when it has a booking), 8 am to 6 pm Eastern or longer when a booking is earlier or later. Click a booking to see its details. Faded blocks are waiting for payment. Grey blocks are items added straight in Outlook (Private ones show as "Busy"). The full list is on the Bookings page.${olNote ? ` <b>${esc(olNote)}</b>` : ""}</p></div>`;
+    <p class="small muted" style="margin-top:10px">Shows 8 am to 8 pm Eastern; scroll inside the calendar for earlier or later times. Meetings at the same time sit side by side. Point at a block to see its time; click a booking for its details. Dashed blocks are waiting for payment. Striped grey blocks are items added straight in Outlook (Private ones show as "Busy"). 🌴 is a person's day off or vacation; 🏢 is the office closed for everyone. The full list is on the Bookings page.${olNote ? ` <b>${esc(olNote)}</b>` : ""}</p></div>`;
+}
+// owner, 2026-12-18: "from where can i add the vacation?": a button on the calendar opens the same form as Team → person →
+// days off, with a "Who" box. It saves the same way (each working day in the range), so that person can't be booked.
+function addOffBox() {
+  const people = D.hosts.filter((h) => h.active);
+  const pick = +calHost || (myHost() || {}).id || (people[0] || {}).id;
+  const box = document.createElement("div");
+  box.className = "overlay";
+  box.innerHTML = `<div class="card dlg" role="dialog" aria-modal="true" style="max-width:640px"><h2 style="margin-top:0">🌴 Add day off / vacation</h2>
+    <div style="margin-bottom:10px"><label>Who</label><select id="coff_who">${people.map((h) => `<option value="${h.id}" ${h.id === pick ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div>
+    ${dayOffForm("coff")}
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="coff_x">Close</button></div></div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  box.onclick = (e) => { if (e.target === box) close(); };
+  box.querySelector("#coff_x").onclick = close;
+  const who = () => D.hosts.find((h) => h.id === +box.querySelector("#coff_who").value);
+  bindDayOffForm("coff", (day, intervals, note) => api("save_host_override", { host_id:who().id, day, intervals, note }),
+    { works:(d) => (who().weekly_hours[d] || []).length > 0, bookings:(a, b) => bookingsBetween(a, b, who().id), done:close });
 }
 function calDetails() {
   const b = calSel && D.bookings.find((x) => x.id === calSel);
@@ -401,11 +479,17 @@ function bindCalendar() {
   loadOutlookWeek(olDays());
   clearInterval(window._calT); // keep it in step with Outlook while the page stays open
   window._calT = setInterval(() => { if (tab === "calendar" && document.visibilityState === "visible") loadOutlookWeek(olDays()); else if (tab !== "calendar") clearInterval(window._calT); }, 60000);
-  const move = (n) => { calStart = new Date(calStart); calStart.setUTCDate(calStart.getUTCDate() + n * 7); render(); };
+  const move = (n) => { calStart = new Date(calStart); calStart.setUTCDate(calStart.getUTCDate() + n * 7); calScroll = null; render(); };
   document.getElementById("cprev").onclick = () => move(-1);
   document.getElementById("cnext").onclick = () => move(1);
-  document.getElementById("ctoday").onclick = () => { calStart = null; render(); };
+  document.getElementById("ctoday").onclick = () => { calStart = null; calScroll = null; render(); };
   document.getElementById("chost").onchange = (e) => { calHost = e.target.value; render(); };
+  document.getElementById("caddoff").onclick = addOffBox;
+  // opens at 8 am; stays where staff scrolled to when the page redraws (e.g. Outlook refresh every minute)
+  const sc = document.getElementById("cscroll"), top = document.getElementById("ctop");
+  sc.style.height = top.offsetHeight + 12 * CAL_PX + 12 + "px";
+  sc.scrollTop = calScroll ?? 8 * CAL_PX - 8;
+  sc.onscroll = () => { calScroll = sc.scrollTop; };
 }
 
 // ---------- Bookings ----------
@@ -637,6 +721,7 @@ function bindDayOffForm(px, save, opt = {}) {
     if (days.length > 1 || clash.length) { if (!confirm(msg)) return; }
     const intervals = mode.value === "custom" ? [[document.getElementById(px + "from").value, document.getElementById(px + "to").value]] : [];
     const note = document.getElementById(px + "note").value;
+    if (opt.done) opt.done();
     act(async () => { for (const k of days) await save(k, intervals, note); }, days.length > 1 ? `Blocked ${days.length} days` : "Saved");
   };
 }
