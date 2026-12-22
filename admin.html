@@ -144,6 +144,18 @@
   .ev.pend { background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--hc) 10%, var(--surface)) 0 6px, var(--surface) 6px 10px); border:1px dashed var(--hc); border-left:4px solid var(--hc); }
   .ev.sel { outline:2px solid var(--fg); z-index:3; }
   .legend .lg-ol { background:repeating-linear-gradient(135deg, #ccc 0 3px, #eee 3px 5px); } .legend .lg-pend { border:1px dashed var(--muted); }
+  .vy { display:grid; grid-template-columns:150px minmax(0,1fr); row-gap:8px; align-items:center; }
+  .vy .ms { display:grid; grid-template-columns:repeat(12,1fr); color:var(--muted); font-size:11px; } .vy .ms span { border-left:1px solid var(--line); padding-left:4px; }
+  .vy .nm { font-weight:600; display:flex; align-items:center; gap:6px; } .vy .nm small { color:var(--muted); font-weight:400; } .vy .nm i { width:10px; height:10px; border-radius:3px; flex:none; }
+  .vy .lane { position:relative; height:28px; background:var(--sunk); border-radius:6px; overflow:hidden; }
+  .vy .mline { position:absolute; top:0; bottom:0; width:1px; background:var(--line); }
+  .vy .bar { position:absolute; top:4px; height:20px; margin:0; padding:0 0 0 4px; min-width:5px; border-radius:4px; background:var(--hc); color:#fff; font-size:10.5px; font-weight:600; padding-left:4px; overflow:hidden; white-space:nowrap; border:0; cursor:pointer; text-align:left; line-height:20px; }
+  .vy .bar.part { background:repeating-linear-gradient(135deg, var(--hc) 0 4px, color-mix(in srgb, var(--hc) 55%, var(--surface)) 4px 7px); }
+  .vy .bar.sel { outline:2px solid var(--fg); outline-offset:1px; }
+  .vy .hol { position:absolute; top:6px; bottom:6px; width:4px; border-radius:2px; background:var(--warn); }
+  .vy .todayl { position:absolute; top:0; bottom:0; width:2px; background:var(--bad); }
+  .vlist { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px 18px; margin-top:16px; }
+  .vlist h4 { margin:0 0 4px; display:flex; justify-content:space-between; font-size:13px; } .vlist div div { color:var(--muted); font-size:12px; }
   .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; } .legend span { display:inline-flex; gap:6px; align-items:center; } .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
 
   @media (max-width:900px) {
@@ -166,11 +178,13 @@ const API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-admin
 const LINKS_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-links";
 // owner, 2026-12-17: each person's meeting options (Team → a person → Meeting options)
 const PLACES_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-host-places";
+const VAC_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-vacations";
 // owner, 2026-12-11: the thank-you + review messages may go right after the meeting; saved by booking-review
 const REVIEW_API = "https://uxsyvbfineepnkepqxwq.supabase.co/functions/v1/booking-review";
 const BOOK_URL = "https://booking.mmtax.ca/";   // where index.html is published
 const LOGO = "https://mmtax-crm.onrender.com/logo.png";   // the CRM's logo
 const ICONS = {
+  vacations:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   today:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
   calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   bookings:'<path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
@@ -255,9 +269,9 @@ function render() {
   if (pendingHost && D) { const h = D.hosts.find((x) => x.id === pendingHost); editingHost = h ? JSON.parse(JSON.stringify(h)) : null; pendingHost = null; }
   const now = Date.now();
   const toMark = D.bookings.filter((b) => b.status === "booked" && new Date(b.end_at) < now && !b.attendance).length;
-  const groups = [["Bookings", [["today","Today"],["calendar","Calendar"],["bookings","Bookings", toMark]]],
+  const groups = [["Bookings", [["today","Today"],["calendar","Calendar"],["vacations","Vacations"],["bookings","Bookings", toMark]]],
     ["Setup", [["team","Team"],["events","Event types"],["links","One-time links"],["hours","Office & holidays"],["messages","Emails & texts"]]]];
-  const titles = { today:["Today", new Intl.DateTimeFormat("en-CA", { timeZone:TZ, weekday:"long", month:"long", day:"numeric" }).format(new Date())], calendar:["Calendar","Everyone's bookings, week by week"],
+  const titles = { today:["Today", new Intl.DateTimeFormat("en-CA", { timeZone:TZ, weekday:"long", month:"long", day:"numeric" }).format(new Date())], calendar:["Calendar","Everyone's bookings, week by week"], vacations:["Vacations","Everyone's days off and vacations, the whole year"],
     bookings:["Bookings","Upcoming and the past 90 days"], team:["Team","People, hours and days off"], events:["Event types","What clients can book"], links:["One-time links","Private links and mass-email links"], hours:["Office & holidays","Office address and days the office is closed"], messages:["Emails & texts","The confirmation and reminders clients get: how many, when, and the wording"] };
   const [title, sub] = titles[tab];
   const dark = document.documentElement.dataset.theme === "dark";
@@ -268,12 +282,12 @@ function render() {
     <button type="button" class="themebtn" id="theme"><span aria-hidden="true">${dark ? "☀" : "☾"}</span>${dark ? "Day mode" : "Night mode"}</button>
     <div class="me"><span class="who-i">${esc((myName || "MMTAX").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span><span class="mename">${esc(myName || "MMTAX team")}<span class="muted small">Signed in</span></span><button class="linkbtn small" id="out">Sign out</button></div></aside>
     <main><div class="pagehead"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div></div>${!D.outlook_connected ? `<div class="banner b-warn"><b>Outlook is not connected yet.</b> Bookings are saved, but they won't appear on the Outlook calendar, and confirmation emails, reminders and team notifications won't go out until the Microsoft keys are added in Supabase.</div>` : ""}${!D.zoom_connected || !D.texts_connected ? `<div class="banner b-info"><b>Not connected yet:</b> ${[!D.zoom_connected && "Zoom (Zoom meetings)", !D.texts_connected && "RingCentral (text reminders)"].filter(Boolean).join(" · ")}. They switch on by themselves once their keys are added in Supabase.</div>` : ""}${!D.payments_connected && D.types.some((t) => t.active && t.price_cents) ? `<div class="banner b-warn"><b>Card payments aren't connected.</b> Events with a price can't be booked until the Stripe key is added in Supabase.</div>` : ""}
-    ${({ today:todayView, calendar:calendarView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView, messages:messagesView })[tab]()}</main></div>`;
+    ${({ today:todayView, calendar:calendarView, vacations:vacationsView, bookings:bookingsView, team:teamView, events:eventsView, hours:hoursView, links:linksView, messages:messagesView })[tab]()}</main></div>`;
   root.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { tab = b.dataset.tab; editing = null; editingHost = null; msgEdit = null; render(); });
   document.getElementById("out").onclick = async (e) => { e.preventDefault(); try { await api("logout", {}); } catch {} token = ""; store.set("bk_admin", ""); store.set("bk_admin_name", ""); showLogin(); };
   document.getElementById("theme").onclick = () => { const d = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = d; try { localStorage.setItem("bk_theme", d); } catch {} render(); };
   // owner, 2026-12-07: "if we click the logo, we want to open the CRM on Dashboard page" (the "Today" menu item still opens Today)
-  ({ today:bindToday, calendar:bindCalendar, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks, messages:bindMessages })[tab]();
+  ({ today:bindToday, calendar:bindCalendar, vacations:bindVacations, bookings:bindBookings, team:bindTeam, events:bindEvents, hours:bindHours, links:bindLinks, messages:bindMessages })[tab]();
 }
 
 // ---------- Today ----------
@@ -444,9 +458,9 @@ function calendarView() {
 }
 // owner, 2026-12-18: "from where can i add the vacation?": a button on the calendar opens the same form as Team → person →
 // days off, with a "Who" box. It saves the same way (each working day in the range), so that person can't be booked.
-function addOffBox() {
+function addOffBox(pre) {
   const people = D.hosts.filter((h) => h.active);
-  const pick = +calHost || (myHost() || {}).id || (people[0] || {}).id;
+  const pick = +pre || +calHost || (myHost() || {}).id || (people[0] || {}).id;
   const box = document.createElement("div");
   box.className = "overlay";
   box.innerHTML = `<div class="card dlg" role="dialog" aria-modal="true" style="max-width:640px"><h2 style="margin-top:0">🌴 Add day off / vacation</h2>
@@ -460,6 +474,103 @@ function addOffBox() {
   const who = () => D.hosts.find((h) => h.id === +box.querySelector("#coff_who").value);
   bindDayOffForm("coff", (day, intervals, note) => api("save_host_override", { host_id:who().id, day, intervals, note }),
     { works:(d) => (who().weekly_hours[d] || []).length > 0, bookings:(a, b) => bookingsBetween(a, b, who().id), done:close });
+}
+// ---------- Vacations (owner, 2026-12-22: "i want a vacation calendar to show the full year and the employee vacations
+// inside", "make it seperate from the normal calendar", picked the picture with one row per person). The days off are the
+// same ones as Team → person → days off; the whole year comes from booking-vacations (the main load only has future days).
+let vacYear = null, vacHost = "", vacSel = "", vacData = { key:"", d:null, host_off:[], office:[], loading:false, error:"" };
+function loadVacYear() {
+  const key = String(vacYear);
+  if (vacData.key === key && vacData.d === D) return;   // read again after any change (a save makes a new D)
+  if (vacData.loading === key) return;
+  vacData = { ...vacData, loading:key, error:"" };
+  const d = D;
+  api("year", { year:vacYear }, VAC_API)
+    .then((j) => { vacData = { key, d, host_off:j.host_off || [], office:j.office || [], loading:false, error:"" }; })
+    .catch((e) => { vacData = { key, d, host_off:[], office:[], loading:false, error:e.message }; })
+    .finally(() => { if (tab === "vacations") render(); });
+}
+// a person's saved days as runs: days next to each other, or with only weekends, office-closed days or days they don't
+// work in between, are one run (e.g. Mon-Fri + Mon-Fri = one 2-week vacation)
+function vacRuns(hostId) {
+  const h = D.hosts.find((x) => x.id === hostId);
+  const closed = new Set(vacData.office.filter((o) => !o.intervals.length).map((o) => o.day));
+  const gap = (k) => { const w = new Date(k + "T12:00:00Z").getUTCDay(); return closed.has(k) || (h ? !(h.weekly_hours[w] || []).length : w === 0 || w === 6); };
+  const next = (k) => { const d = new Date(k + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+  const runs = [];
+  for (const o of vacData.host_off.filter((x) => x.host_id === hostId)) {
+    const part = o.intervals.length > 0, r = runs[runs.length - 1];
+    let k = r && r.part === part ? next(r.to) : null;
+    while (k && k < o.day && gap(k)) k = next(k);
+    if (k === o.day) { r.to = o.day; r.days.push(o); } else runs.push({ from:o.day, to:o.day, part, days:[o] });
+  }
+  return runs;
+}
+function vacationsView() {
+  if (!vacYear) vacYear = +dayKeyTZ(Date.now()).slice(0, 4);
+  loadVacYear();
+  const y = vacYear, yLen = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 864e5;
+  const pos = (k) => (Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) - Date.UTC(y, 0, 1)) / 864e5 / yLen * 100;
+  const short = (k) => fmt(k + "T12:00:00Z", { month:"short", day:"numeric", timeZone:"UTC" });
+  const range = (r) => r.from === r.to ? fmt(r.from + "T12:00:00Z", { weekday:"short", month:"short", day:"numeric", timeZone:"UTC" }) : `${short(r.from)} – ${short(r.to)}`;
+  const notes = (r) => [...new Set(r.days.map((o) => o.note).filter(Boolean))].join(", ");
+  const people = D.hosts.filter((h) => (h.active || vacData.host_off.some((o) => o.host_id === h.id)) && (!vacHost || h.id === +vacHost));
+  const today = dayKeyTZ(Date.now());
+  const months = [...Array(12)].map((_, m) => pos(`${y}-${String(m + 1).padStart(2, "0")}-01`));
+  const lines = months.map((l) => `<div class="mline" style="left:${l}%"></div>`).join("") + (today.slice(0, 4) === String(y) ? `<div class="todayl" style="left:${pos(today)}%" title="Today"></div>` : "");
+  const ready = vacData.key === String(y) && !vacData.loading;
+  const per = people.map((h) => ({ h, runs:ready ? vacRuns(h.id) : [] }));
+  const n = (r) => r.days.length;
+  const rows = per.map(({ h, runs }) => {
+    const full = runs.filter((r) => !r.part).reduce((a, r) => a + n(r), 0), part = runs.filter((r) => r.part).reduce((a, r) => a + n(r), 0);
+    const bars = runs.map((r) => { const id = `${h.id}:${r.from}`;
+      return `<button class="bar${r.part ? " part" : ""}${vacSel === id ? " sel" : ""}" data-vsel="${id}" style="--hc:${hostColor(h.id)};left:${pos(r.from)}%;width:${pos(r.to) - pos(r.from) + 100 / yLen}%"
+        title="${esc(h.name)} · ${esc(range(r))} · ${n(r)} ${r.part ? "part " : ""}day${n(r) > 1 ? "s" : ""}${notes(r) ? " · " + esc(notes(r)) : ""}">${pos(r.to) - pos(r.from) > 2 ? n(r) + "d" : ""}</button>`; }).join("");
+    return `<div class="nm"><i style="background:${hostColor(h.id)}"></i>${esc(h.name.split(" ")[0])}<small>${full} d${part ? ` + ${part} part` : ""}</small></div><div class="lane">${lines}${bars}</div>`;
+  }).join("");
+  const office = ready ? vacData.office : [];
+  const offRow = `<div class="nm"><small style="font-size:12px">🏢 Office closed</small></div><div class="lane" style="background:none">${office.map((o) => `<div class="hol" style="left:${pos(o.day)}%" title="${esc(short(o.day))} · ${o.intervals.length ? "Special hours" : "Office closed"}${o.note ? " · " + esc(o.note) : ""}"></div>`).join("")}</div>`;
+  // the selected bar: its days, each with ✕, so a day off can be taken back here too
+  let det = "";
+  const [sh, sd] = vacSel.split(":"), sr = sh && (per.find((p) => p.h.id === +sh) || { runs:[] }).runs.find((r) => r.from === sd);
+  if (sr) {
+    const h = D.hosts.find((x) => x.id === +sh);
+    det = `<div class="card" style="margin-top:12px;border-left:4px solid ${hostColor(h.id)}"><div class="row" style="justify-content:space-between"><b>${esc(h.name)} · ${esc(range(sr))} · ${n(sr)} ${sr.part ? "part " : ""}day${n(sr) > 1 ? "s" : ""}</b>
+      <span class="row">${sr.days.some((o) => o.day >= today) ? `<button class="btn sec sm" id="vdelall">Remove ${n(sr) > 1 ? "all " + n(sr) + " days" : "this day"}</button>` : ""}<button class="btn sec sm" id="vx">Close</button></span></div>
+      ${overrideTable(sr.days, "vdel")}</div>`;
+  }
+  const lists = per.filter((p) => p.runs.length).map(({ h, runs }) => `<div><h4><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:${hostColor(h.id)}"></i>${esc(h.name)}</span></h4>
+    ${runs.map((r) => `<div>${esc(range(r))} · ${n(r)} ${r.part ? "part " : ""}d${notes(r) ? " · " + esc(notes(r)) : ""}</div>`).join("")}</div>`).join("");
+  const state = vacData.loading || vacData.key !== String(y) ? "Reading days off…" : vacData.error ? "Couldn't read the days off: " + vacData.error : "";
+  return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <div class="row"><button class="btn sec sm" id="vprev">‹ ${y - 1}</button><button class="btn sec sm" id="vtoday">This year</button><button class="btn sec sm" id="vnext">${y + 1} ›</button>
+      <b style="font-size:15px;margin-left:8px">${y}</b></div>
+      <div class="row"><button class="btn sm" id="vadd">🌴 Add day off / vacation</button>
+      <select id="vhost"><option value="">Everyone</option>${D.hosts.filter((h) => h.active).map((h) => `<option value="${h.id}" ${String(h.id) === vacHost ? "selected" : ""}>${esc(h.name)}</option>`).join("")}</select></div></div>
+    ${state ? `<p class="muted"><b>${esc(state)}</b></p>` : ""}
+    <div class="vy"><div></div><div class="ms">${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"].map((m) => `<span>${m}</span>`).join("")}</div>${rows}${offRow}</div>
+    ${det}
+    ${lists ? `<div class="vlist">${lists}</div>` : ready ? `<p class="muted" style="margin-top:14px">No days off saved for ${y}.</p>` : ""}
+    <p class="small muted" style="margin-top:12px">Each bar is one person's day off or vacation (weekends in the middle are part of the same bar). Striped bars are days with only special hours. Orange marks are days the office is closed (Office &amp; holidays). The red line is today. Point at a bar for its dates; click it to see the days or remove them. Days are counted as working days.</p></div>`;
+}
+function bindVacations() {
+  const go = (y) => { vacYear = y; vacSel = ""; render(); };
+  document.getElementById("vprev").onclick = () => go(vacYear - 1);
+  document.getElementById("vnext").onclick = () => go(vacYear + 1);
+  document.getElementById("vtoday").onclick = () => go(+dayKeyTZ(Date.now()).slice(0, 4));
+  document.getElementById("vhost").onchange = (e) => { vacHost = e.target.value; vacSel = ""; render(); };
+  document.getElementById("vadd").onclick = () => addOffBox(vacHost);
+  root.querySelectorAll("[data-vsel]").forEach((b) => b.onclick = () => { vacSel = vacSel === b.dataset.vsel ? "" : b.dataset.vsel; render(); });
+  const vx = document.getElementById("vx"); if (vx) vx.onclick = () => { vacSel = ""; render(); };
+  const hid = +vacSel.split(":")[0];
+  root.querySelectorAll("[data-vdel]").forEach((b) => b.onclick = () => act(() => api("delete_host_override", { host_id:hid, day:b.dataset.vdel }), "Removed"));
+  const all = document.getElementById("vdelall");
+  if (all) all.onclick = () => {
+    const days = [...root.querySelectorAll("[data-vdel]")].map((b) => b.dataset.vdel).filter((k) => k >= dayKeyTZ(Date.now()));
+    if (!confirm(`Remove ${days.length} day${days.length > 1 ? "s" : ""} off? This person can be booked again on ${days.length > 1 ? "those days" : "that day"}.`)) return;
+    vacSel = "";
+    act(async () => { for (const k of days) await api("delete_host_override", { host_id:hid, day:k }); }, "Removed");
+  };
 }
 function calDetails() {
   const b = calSel && D.bookings.find((x) => x.id === calSel);
