@@ -99,6 +99,8 @@
   /* office booking (owner, 2026-12-07): busy times are shown so staff can book over them after a warning */
   .times button.busy { border-style:dashed; background:var(--sunk); color:var(--muted); }
   .times button.busy:hover { border-color:var(--gold); color:var(--fg); background:var(--sunk); }
+  /* owner, 2026-12-24: times that are online only (Teams, Zoom or phone, no office) */
+  .onltag { display:block; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); font-weight:500; }
   .busytag { display:block; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:#8a5d00; font-weight:500; }
   .staffbar { background:var(--mid); color:var(--iv); border-left:2px solid var(--gold); padding:10px 16px; font-size:13.5px; max-width:1160px; margin:16px auto 0; }
   .note.warn { background:#fdf3d8; border-left-color:#8a5d00; }
@@ -383,7 +385,9 @@ async function loadMonth() {
   const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const j = await api({ a:"slots", ...S.params, host:S.host, from:`${key}-01`, days });
   // moving a booking: only times when someone who does its kind of meeting is free (owner, 2026-12-17)
-  if (S.place) for (const d of Object.keys(j.slots || {})) j.slots[d] = j.slots[d].map(([t, f, b]) => [t, f.filter((i) => hostById(i)), (b || []).filter((i) => hostById(i))])
+  // and an office meeting can't move into someone's online-only hours (owner, 2026-12-24)
+  const ok = (i, t) => hostById(i) && !(S.place === "office" && onlineAt(i, t));
+  if (S.place) for (const d of Object.keys(j.slots || {})) j.slots[d] = j.slots[d].map(([t, f, b]) => [t, f.filter((i) => ok(i, t)), (b || []).filter((i) => ok(i, t))])
     .filter(([, f, b]) => f.length || (S.staff && b.length));
   Object.assign(S.slots, j.slots); S.loaded.add(key);
 }
@@ -425,7 +429,7 @@ function renderTime(how = "") {
     </div><div>
       ${S.day ? `<div class="dayhead">${esc(dayFmt(S.day, { weekday:"long", month:"long", day:"numeric" }))}</div>
         <div class="times">${times.map(([t, ids, busy]) => { const free = slotFree(ids); const show = free ? ids : (busy || []);
-          return `<button data-time="${t}" class="${free ? "" : "busy"}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${free ? "" : `<span class="busytag">Busy</span>`}${many ? `<span class="names">${esc(show.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`; }).join("") || `<p class="lead">No times this day.</p>`}</div>`
+          return `<button data-time="${t}" class="${free ? "" : "busy"}">${esc(fmt(t, { hour:"numeric", minute:"2-digit" }))}${free ? "" : `<span class="busytag">Busy</span>`}${!S.place && onlineOnlyTime(t, S.host !== "any" ? [+S.host] : show) ? `<span class="onltag">Online only</span>` : ""}${many ? `<span class="names">${esc(show.map((i) => (hostById(i) || {}).name?.split(" ")[0]).join(", "))}</span>` : ""}</button>`; }).join("") || `<p class="lead">No times this day.</p>`}</div>`
       : Object.keys(viewSlots()).length ? `<p class="lead">Pick a green day to see times.</p>` : noTimes()}
     </div></div>`, true, !!how);
   if (how === "day") { const dh = main.querySelector(".dayhead"); if (dh && dh.getBoundingClientRect().top > window.innerHeight * 0.55) dh.scrollIntoView({ behavior:"smooth", block:"start" }); }
@@ -471,14 +475,28 @@ function noTimes() {
   const one = S.host !== "any" && S.hosts.length > 1 && S.mode !== "reschedule";
   return `<p class="lead">No open times this month.</p><p class="lead" style="margin-top:8px">Try the next month (›)${one ? ", or see every accountant's times" : ""}. If nothing fits, call us at <a href="tel:+12899992329">(289) 999-2329</a> and we'll find a time.</p>${one ? `<button class="chip" id="anyone" style="margin-top:8px">See Anyone available</button>` : ""}`;
 }
+/** Online-only hours (owner, 2026-12-24: "if he want at 10:00 PM he can find only online"; then "give me the option to put
+ *  the hour and the date that i want"): true when this person's meeting starting at iso is online only, by weekday or
+ *  that date, in Toronto time. The database checks the same thing. */
+const TOR = new Intl.DateTimeFormat("en-CA", { timeZone:"America/Toronto", year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", weekday:"short", hourCycle:"h23" });
+function onlineAt(id, iso) {
+  const h = hostById(id); if (!h || !iso) return false;
+  const p = Object.fromEntries(TOR.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  const day = `${p.year}-${p.month}-${p.day}`, hm = `${p.hour}:${p.minute}`, dow = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday);
+  return [...((h.online || {})[dow] || []), ...((h.onlineDays || {})[day] || [])].some(([a, b]) => hm >= a && hm < b);
+}
+/** Can this person do this kind of meeting at this time? */
+const doesAt = (id, place, iso) => { const h = hostById(id); return !!h && !(h.skip || []).includes(place) && !(place === "office" && onlineAt(id, iso)); };
+/** The "Online only" label on a time: the event offers the office, and no one shown for that time can do it then. */
+const onlineOnlyTime = (t, ids) => S.type && S.type.locations.includes("office") && S.type.locations.length > 1 && ids.length > 0 && ids.every((i) => onlineAt(i, t));
 /** Meeting options for the chosen accountant (owner, 2026-12-17: a person can turn some off on Team). With
  *  "No preference", an option shows when at least one of the people free at that time does it. */
 function placesFor(t) {
   const people = S.pickHost !== "any" ? [hostById(S.pickHost)] : (S.freeIds || []).map(hostById);
   const list = people.filter(Boolean);
   if (!list.length) return t.locations;
-  const ok = t.locations.filter((l) => list.some((h) => !(h.skip || []).includes(l)));
-  return ok.length ? ok : t.locations;
+  const ok = t.locations.filter((l) => list.some((h) => doesAt(h.id, l, S.time)));
+  return ok.length ? ok : t.locations.filter((l) => !(l === "office" && list.every((h) => onlineAt(h.id, S.time))));
 }
 /** Which meeting options each person doesn't do; when moving a booking, only people who do its kind of meeting stay.
  *  The page still works if this can't be read (everyone shows, as before). */
@@ -487,7 +505,7 @@ async function addSkips(params) {
   try {
     const r = await fetch(PLACES_API + "?" + new URLSearchParams({ a:"skips", ...(params.c ? { c:params.c } : {}) }));
     const j = await r.json();
-    for (const h of S.hosts) h.skip = (j.skips || {})[h.id] || [];
+    for (const h of S.hosts) { h.skip = (j.skips || {})[h.id] || []; h.online = (j.online || {})[h.id] || {}; h.onlineDays = (j.online_days || {})[h.id] || {}; }
     if (params.c && j.place) {
       S.place = j.place;
       const ok = S.hosts.filter((h) => !h.skip.includes(j.place));
@@ -498,10 +516,10 @@ async function addSkips(params) {
 /** "No preference": the person who gets the meeting must do this kind of meeting. Returns the host to send, or null
  *  when everyone free at that time doesn't do it. */
 function hostFor(place) {
-  if (S.pickHost !== "any") return S.pickHost;
+  if (S.pickHost !== "any") return doesAt(S.pickHost, place, S.time) || !hostById(S.pickHost) ? S.pickHost : null;
   const ids = (S.freeIds || []).filter((i) => hostById(i));
-  if (!ids.some((i) => (hostById(i).skip || []).includes(place))) return "any";
-  const ok = ids.find((i) => !(hostById(i).skip || []).includes(place));
+  if (ids.every((i) => doesAt(i, place, S.time))) return "any";
+  const ok = ids.find((i) => doesAt(i, place, S.time));
   return ok ? String(ok) : null;
 }
 /** A time is free when the chosen accountant (or, for "Anyone", someone) is free then. */

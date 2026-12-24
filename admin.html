@@ -78,6 +78,9 @@
   .crumb { margin-bottom:10px; }
   .daygrid td:first-child { width:120px; font-weight:600; }
   .range { display:inline-flex; gap:4px; align-items:center; margin:0 10px 6px 0; } .range input { width:105px; }
+  .range .onl { display:inline-flex; gap:4px; align-items:center; margin:0 0 0 6px; font-size:13px; font-weight:400; color:var(--muted); white-space:nowrap; cursor:pointer; }
+  .range .onl input { width:auto; margin:0; } .range:has(.onl input:checked) .onl { color:var(--fg); font-weight:600; }
+  .pill.p-onl { background:var(--c1-bg); color:var(--c1); }
   .linkbox { background:var(--accent-soft); border-radius:8px; padding:10px 14px; margin-top:12px; word-break:break-all; }
 
   /* status (CRM pills and alerts) */
@@ -799,18 +802,18 @@ function hoursView() {
     ${dayOffForm("o")}
     ${overrideTable(D.overrides, "delov")}</div>`;
 }
-function dayOffForm(px) {
+function dayOffForm(px, online = false) {
   const today = new Date().toISOString().slice(0,10);
-  return `<div class="row"><label style="margin:0">From <input type="date" id="${px}date" min="${today}"></label><label style="margin:0">To <input type="date" id="${px}to_day" min="${today}" title="Leave empty for one day"></label><select id="${px}mode"><option value="closed">Off all day</option><option value="custom">Special hours</option></select>
+  return `<div class="row"><label style="margin:0">From <input type="date" id="${px}date" min="${today}"></label><label style="margin:0">To <input type="date" id="${px}to_day" min="${today}" title="Leave empty for one day"></label><select id="${px}mode"><option value="closed">Off all day</option><option value="custom">Special hours</option>${online ? `<option value="online">Online-only hours</option>` : ""}</select>
     <span id="${px}hours" style="display:none"><input type="time" id="${px}from" value="10:00"> – <input type="time" id="${px}to" value="14:00"></span>
     <input id="${px}note" placeholder="Note (e.g. Christmas, vacation)"><button class="btn" id="${px}add">Add</button></div>
-    <p class="small muted" style="margin-top:6px">For one day, leave “To” empty. For a vacation, choose the first and last day: every working day in between is blocked, so no one can book.</p>`;
+    <p class="small muted" style="margin-top:6px">For one day, leave “To” empty. For a vacation, choose the first and last day: every working day in between is blocked, so no one can book.${online ? " <b>Online-only hours</b> adds these hours on those dates for Teams, Zoom or phone only (no office), for example 6:00 PM – 10:00 PM." : ""}</p>`;
 }
 // owner FM, 2026-12-02: block a whole vacation (From – To) in one step, e.g. "sam is going for vacation".
 // Each working day in the range is saved as its own day off; days the person (or office) never works are skipped.
 function bindDayOffForm(px, save, opt = {}) {
   const mode = document.getElementById(px + "mode");
-  mode.onchange = () => document.getElementById(px + "hours").style.display = mode.value === "custom" ? "inline" : "none";
+  mode.onchange = () => document.getElementById(px + "hours").style.display = mode.value !== "closed" ? "inline" : "none";
   const fromEl = document.getElementById(px + "date"), toEl = document.getElementById(px + "to_day");
   fromEl.onchange = () => { toEl.min = fromEl.value || toEl.min; if (toEl.value && toEl.value < fromEl.value) toEl.value = ""; };
   document.getElementById(px + "add").onclick = () => {
@@ -820,7 +823,13 @@ function bindDayOffForm(px, save, opt = {}) {
     const days = [];
     for (let d = new Date(first + "T12:00:00Z"); d.toISOString().slice(0,10) <= last; d.setUTCDate(d.getUTCDate() + 1)) {
       const k = d.toISOString().slice(0,10);
-      if (first === last || !opt.works || opt.works(d.getUTCDay())) days.push(k);
+      if (first === last || mode.value === "online" || !opt.works || opt.works(d.getUTCDay())) days.push(k);
+    }
+    if (mode.value === "online") {
+      const a = document.getElementById(px + "from").value, b = document.getElementById(px + "to").value;
+      if (!a || !b || a >= b) return alert("The online-only hours need a start before the end.");
+      if (days.length > 92) return alert("That is more than 3 months. Choose a shorter range.");
+      return opt.online(days, [a, b], document.getElementById(px + "note").value);
     }
     if (days.length > 92) return alert("That is more than 3 months. Choose a shorter range.");
     if (!days.length) return alert("There are no working days in that range.");
@@ -1086,9 +1095,61 @@ function bindEvHours(h) {
   if (r) r.onclick = () => { pendingHost = h.id; evHours = null; act(() => api("save_event_hours", { event_type_id:t.id, host_id:h.id, weekly_hours:null }), "Back to working hours"); };
 }
 
+// ---------- Online-only hours (owner, 2026-12-24: "if the client want at 2:00 PM he can find in office and online and if
+// he want at 10:00 PM he can find only online"; chose "Per person, per hours row"; then "don't make at 5, give me the
+// option to put the hour and the date that i want"). Saved by booking-host-places in hosts.online_hours / online_days;
+// the booking page hides "In person" then, and the database refuses an office booking in those hours.
+/** While editing, a working-hours row carries a 3rd item: true when it is online only (booking-admin keeps only the times). */
+function markOnline(h) {
+  if (h._om) return; h._om = true;
+  const on = h.online_hours || {};
+  for (const d of Object.keys(h.weekly_hours || {})) for (const r of h.weekly_hours[d] || [])
+    r[2] = (on[d] || []).some(([a, b]) => a === r[0] && b === r[1]);
+}
+function onlineRows(wh) {
+  const out = {};
+  for (const d of Object.keys(wh || {})) { const rows = (wh[d] || []).filter((r) => r[2]).map((r) => [r[0], r[1]]); if (rows.length) out[d] = rows; }
+  return out;
+}
+/** Join overlapping or touching time ranges, so the same time is not offered twice. */
+function mergeRanges(list) {
+  const s = list.map((r) => [r[0], r[1]]).sort((x, y) => x[0] < y[0] ? -1 : 1), out = [];
+  for (const r of s) { const l = out[out.length - 1]; if (l && r[0] <= l[1]) { if (r[1] > l[1]) l[1] = r[1]; } else out.push(r); }
+  return out;
+}
+/** Online-only hours on dates: the hours are added to that date's hours (so clients can book them) and marked online only. */
+function addOnlineDays(h, days, range, note) {
+  const off = days.filter((k) => D.host_overrides.some((o) => o.host_id === h.id && o.day === k && !o.intervals.length));
+  if (off.length && !confirm(`${h.name.split(" ")[0]} has a day off on ${off.map((k) => fmt(k + "T12:00:00Z", { month:"short", day:"numeric", timeZone:"UTC" })).join(", ")}.\n\nOpen these online-only hours on ${off.length > 1 ? "those days" : "that day"} anyway?`)) return;
+  pendingHost = h.id;
+  act(async () => {
+    const all = { ...(h.online_days || {}) };
+    for (const k of days) {
+      const own = D.host_overrides.find((o) => o.host_id === h.id && o.day === k);
+      const base = own ? own.intervals : (h.weekly_hours[new Date(k + "T12:00:00Z").getUTCDay()] || []).map((r) => [r[0], r[1]]);
+      const merged = mergeRanges([...base, range]);
+      if (own || JSON.stringify(merged) !== JSON.stringify(mergeRanges(base)))
+        await api("save_host_override", { host_id:h.id, day:k, intervals:merged, note:note || (own && own.note) || "Online-only hours" });
+      all[k] = mergeRanges([...(all[k] || []), range]);
+    }
+    await api("save_online_days", { id:h.id, days:all }, PLACES_API);
+  }, days.length > 1 ? `Online-only hours added on ${days.length} days` : "Online-only hours added");
+}
+/** The person's dates: days off, special hours, and online-only hours. */
+function personDays(h, myOv) {
+  const od = h.online_days || {}, today = new Date().toISOString().slice(0, 10);
+  const keys = [...new Set([...myOv.map((o) => o.day), ...Object.keys(od).filter((k) => k >= today)])].sort();
+  if (!keys.length) return `<p class="muted" style="margin-top:12px">None.</p>`;
+  return `<table style="margin-top:12px"><tr><th>Date</th><th>Hours</th><th>Note</th><th></th></tr>${keys.map((k) => { const o = myOv.find((x) => x.day === k), on = od[k] || [];
+    const hours = o ? (o.intervals.length ? o.intervals.map((r) => r.join("–")).join(", ") : `<span class="pill p-off">Off</span>`) : `<span class="muted">Working hours</span>`;
+    return `<tr><td>${esc(fmt(k + "T12:00:00Z", { weekday:"short", month:"short", day:"numeric", year:"numeric", timeZone:"UTC" }))}</td>
+    <td>${hours}${on.length ? `<div style="margin-top:3px"><span class="pill p-onl">Online only</span> ${esc(on.map((r) => r.join("–")).join(", "))}</div>` : ""}</td><td>${esc((o && o.note) || "")}</td>
+    <td><button class="x" data-delpov="${k}" title="Remove this date">✕</button></td></tr>`; }).join("")}</table>`;
+}
 function teamView() {
   if (editingHost) {
     const h = editingHost, order = [1,2,3,4,5,6,0];
+    markOnline(h);
     const myOv = D.host_overrides.filter((o) => o.host_id === h.id);
     const first = esc((h.name || "").split(" ")[0]);
     const mine = h.id ? D.types.filter((t) => t.host_ids.includes(h.id)) : [];
@@ -1122,9 +1183,9 @@ function teamView() {
         <div class="small muted">Upload a picture, or paste a photo link (right-click their photo on mmtax.ca → Copy image address).</div></div>
       <div><label>Order</label><input id="h_sort" type="number" value="${h.sort || 0}"></div></div>
       ${h.photo_url ? `<div class="who" style="margin-top:12px">${avatar(h, "lg")}<span class="small muted">This is how clients will see ${esc((h.name || "").split(" ")[0])}.</span></div>` : ""}
-      <h3>Working hours (Eastern Time)</h3><p class="small muted">Clients can only book this person inside these hours. Leave a day empty if they don't take appointments that day.</p>
+      <h3>Working hours (Eastern Time)</h3><p class="small muted">Clients can only book this person inside these hours. Leave a day empty if they don't take appointments that day.${h.id ? " Tick <b>Online only</b> on hours when clients can't come to the office: they can pick Teams, Zoom or phone, not In person. For one date only, use “Days off &amp; special hours” below." : ""}</p>
       <table class="daygrid">${order.map((d) => `<tr><td>${DAYS[d]}</td><td>${(h.weekly_hours[d] || []).map((r, i) =>
-        `<span class="range"><input type="time" data-d="${d}" data-i="${i}" data-k="0" value="${r[0]}">–<input type="time" data-d="${d}" data-i="${i}" data-k="1" value="${r[1]}"><button class="x" data-rm="${d}:${i}" title="Remove">✕</button></span>`).join("") || `<span class="muted">Off</span> `}
+        `<span class="range"><input type="time" data-d="${d}" data-i="${i}" data-k="0" value="${r[0]}">–<input type="time" data-d="${d}" data-i="${i}" data-k="1" value="${r[1]}">${h.id ? `<label class="onl" title="Clients can book Teams, Zoom or phone at these times, not the office"><input type="checkbox" data-onl="${d}:${i}" ${r[2] ? "checked" : ""}> Online only</label>` : ""}<button class="x" data-rm="${d}:${i}" title="Remove">✕</button></span>`).join("") || `<span class="muted">Off</span> `}
         <button class="btn sec sm" data-add="${d}">+ Add hours</button></td></tr>`).join("")}</table>
       <h3>Limits</h3><p class="small muted">Leave a box empty for no limit. They apply to all of ${first || "this person"}'s events, on the website and on links.</p>
       <div class="grid"><div><label>Most meetings a day</label><input id="h_maxday" type="number" min="1" max="50" value="${h.max_per_day ?? ""}" placeholder="No limit"><div class="small muted">When the day is full, clients see no more times with ${first || "this person"} that day.</div></div>
@@ -1137,12 +1198,12 @@ function teamView() {
       <div class="chk" style="margin-top:14px"><label><input type="checkbox" id="h_active" ${h.active !== false ? "checked" : ""}> Active (can be booked)</label></div>
       <div class="row" style="margin-top:16px"><button class="btn" id="h_save">Save</button><button class="btn sec" id="h_back">Back</button>
       ${h.id ? `<button class="btn danger" id="h_del" style="margin-left:auto">Remove from team</button>` : ""}</div><p class="err" id="h_err"></p></div>
-      ${h.id ? `<div class="card"><h2>${esc(h.name.split(" ")[0])}'s days off &amp; special hours</h2>${dayOffForm("p")}${overrideTable(myOv, "delpov")}</div>` : ""}`;
+      ${h.id ? `<div class="card"><h2>${esc(h.name.split(" ")[0])}'s days off &amp; special hours</h2>${dayOffForm("p", true)}${personDays(h, myOv)}</div>` : ""}`;
   }
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Team (${D.hosts.filter((h) => h.active).length} active)</h2><button class="btn" id="h_new">+ Add team member</button></div>
     <table style="margin-top:12px"><tr><th>Name</th><th>Hours</th><th>Appointments</th><th>Upcoming</th><th></th></tr>
     ${D.hosts.map((h) => `<tr style="${h.active ? "" : "opacity:.55"}"><td><div class="who">${avatar(h)}<div><button class="namelink" data-hedit="${h.id}">${esc(h.name)}</button>${h.active ? "" : ` <span class="pill p-off">Inactive</span>`}${h.title ? `<div class="small">${esc(h.title)}</div>` : ""}<div class="small muted">${esc(h.email)}${h.calendar_mailbox !== h.email ? " · calendar: " + esc(h.calendar_mailbox) : ""}</div></div></div></td>
-      <td class="small">${esc(hoursSummary(h.weekly_hours))}${limitsText(h) ? `<div class="muted">${esc(limitsText(h))}</div>` : ""}${(D.event_hours || []).filter((x) => x.host_id === h.id).map((x) => `<div class="muted">${esc((D.types.find((t) => t.id === x.event_type_id) || {}).name || "")}: own hours</div>`).join("")}</td>
+      <td class="small">${esc(hoursSummary(h.weekly_hours))}${Object.keys(h.online_hours || {}).length ? `<div><span class="pill p-onl">Online only</span> ${esc(hoursSummary(h.online_hours))}</div>` : ""}${limitsText(h) ? `<div class="muted">${esc(limitsText(h))}</div>` : ""}${(D.event_hours || []).filter((x) => x.host_id === h.id).map((x) => `<div class="muted">${esc((D.types.find((t) => t.id === x.event_type_id) || {}).name || "")}: own hours</div>`).join("")}</td>
       <td class="small">${D.types.filter((t) => t.host_ids.includes(h.id)).map((t) => esc(t.name)).join(", ") || "—"}</td>
       <td>${h.upcoming}</td>
       <td class="row"><button class="btn sec sm" data-hedit="${h.id}">Open</button></td></tr>`).join("")}</table>
@@ -1177,6 +1238,7 @@ function bindTeam() {
     img.src = URL.createObjectURL(f);
   };
   root.querySelectorAll("input[data-d]").forEach((i) => i.onchange = () => { h.weekly_hours[i.dataset.d][+i.dataset.i][+i.dataset.k] = i.value; });
+  root.querySelectorAll("input[data-onl]").forEach((c) => c.onchange = () => { const [d, i] = c.dataset.onl.split(":"); h.weekly_hours[d][+i][2] = c.checked; });
   root.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => { keep(); const d = b.dataset.add; (h.weekly_hours[d] = h.weekly_hours[d] || []).push(["09:00","17:00"]); render(); });
   root.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { keep(); const [d,i] = b.dataset.rm.split(":"); h.weekly_hours[d].splice(+i, 1); render(); });
   document.getElementById("h_back").onclick = () => { editingHost = null; evHours = null; render(); };
@@ -1200,11 +1262,13 @@ function bindTeam() {
   document.getElementById("h_save").onclick = async () => {
     keep();
     try {
-      await api("save_host", { id:h.id, title:h.title, photo_url:h.photo_url, name:h.name, email:h.email, calendar_mailbox:h.calendar_mailbox || h.email, sort:h.sort, active:h.active, weekly_hours:h.weekly_hours,
+      await api("save_host", { id:h.id, title:h.title, photo_url:h.photo_url, name:h.name, email:h.email, calendar_mailbox:h.calendar_mailbox || h.email, sort:h.sort, active:h.active,
+        weekly_hours:Object.fromEntries(Object.entries(h.weekly_hours).map(([d, rows]) => [d, (rows || []).map((r) => [r[0], r[1]])])),
         max_per_day:h.max_per_day, max_per_week:h.max_per_week, buffer_min:h.buffer_min, min_notice_days:h.min_notice_days,
         event_type_ids:[...root.querySelectorAll(".h_type:checked")].map((c) => +c.value) });
       // owner, 2026-12-17: the options this person doesn't do are saved by booking-host-places
-      if (h.id) await api("save_host_places", { id:h.id, skip:h.skip_locations || [] }, PLACES_API);
+      // owner, 2026-12-24: hours rows ticked "Online only" are saved there too
+      if (h.id) await api("save_host_places", { id:h.id, skip:h.skip_locations || [], online:onlineRows(h.weekly_hours) }, PLACES_API);
       editingHost = null; toast("Saved"); await refresh();
     } catch (e) { document.getElementById("h_err").textContent = e.message; }
   };
@@ -1212,8 +1276,11 @@ function bindTeam() {
   if (del) del.onclick = () => { if (confirm(`Remove ${h.name} from the team? If they have bookings, they'll be set to inactive instead.`)) { const id = h.id; editingHost = null; act(() => api("delete_host", { id }), "Done"); } };
   if (h.id) {
     bindDayOffForm("p", (day, intervals, note) => api("save_host_override", { host_id:h.id, day, intervals, note }),
-      { works:(wd) => (h.weekly_hours[wd] || []).length > 0, bookings:(a, b) => bookingsBetween(a, b, h.id) });
-    root.querySelectorAll("[data-delpov]").forEach((b) => b.onclick = () => act(() => api("delete_host_override", { host_id:h.id, day:b.dataset.delpov }), "Removed"));
+      { works:(wd) => (h.weekly_hours[wd] || []).length > 0, bookings:(a, b) => bookingsBetween(a, b, h.id), online:(days, range, note) => addOnlineDays(h, days, range, note) });
+    // removing a date also removes its online-only hours (owner, 2026-12-24)
+    root.querySelectorAll("[data-delpov]").forEach((b) => b.onclick = () => { const day = b.dataset.delpov; pendingHost = h.id;
+      act(async () => { if (D.host_overrides.some((o) => o.host_id === h.id && o.day === day)) await api("delete_host_override", { host_id:h.id, day });
+        if ((h.online_days || {})[day]) { const rest = { ...h.online_days }; delete rest[day]; await api("save_online_days", { id:h.id, days:rest }, PLACES_API); } }, "Removed"); });
   }
 }
 
